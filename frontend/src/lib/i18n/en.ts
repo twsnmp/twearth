@@ -287,6 +287,11 @@ export const en = {
     tsunamiWatchTitle: "Tsunami Advisory Issued",
     tsunamiCancelledTitle: "Tsunami Forecast Cancelled",
     eewTitle: "Earthquake Early Warning (EEW)",
+    amedasRainDangerTitle: "{station}: Very heavy rain — {rain1h} mm/h (Flood/Landslide Risk)",
+    amedasRainWarningTitle: "{station}: Heavy rain — {rain1h} mm/h (Flood Watch)",
+    amedasRainDetail: "1h rainfall {rain1h} mm / 24h rainfall {rain24h} mm",
+    volcanoTitle: "{volcano}: Eruption Alert Level {level} ({warning})",
+    volcanoDetail: "{warning}",
   },
   ai: {
     button: "AI Explain",

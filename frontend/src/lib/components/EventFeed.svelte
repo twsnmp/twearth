@@ -3,6 +3,12 @@
   import { i18nState, locDisplayName, t } from "../i18n/index.svelte";
   import { localizeHypocenter, localizeLegacyEventText, localizeScale } from "../i18n/quakeText";
   import {
+    localizeAlertLevel,
+    localizeJmaDisasterText,
+    localizeLegacyDisasterDetail,
+    localizeLegacyDisasterTitle,
+  } from "../i18n/disasterText";
+  import {
     evaluateDisasterSeverity,
     evaluateEventSeverity,
     evaluateQuakeSeverity,
@@ -63,6 +69,11 @@
     "event.tsunamiWatch.title": "events.tsunamiWatchTitle",
     "event.tsunamiCancelled.title": "events.tsunamiCancelledTitle",
     "event.eew.title": "events.eewTitle",
+    "event.amedasRain.dangerTitle": "events.amedasRainDangerTitle",
+    "event.amedasRain.warningTitle": "events.amedasRainWarningTitle",
+    "event.amedasRain.detail": "events.amedasRainDetail",
+    "event.volcano.title": "events.volcanoTitle",
+    "event.volcano.detail": "events.volcanoDetail",
   };
 
   const severityRank: Record<Severity, number> = {
@@ -92,19 +103,29 @@
   function resolveEventText(
     key: string | undefined,
     fallback: string,
-    params?: Record<string, string | undefined> | null
+    params?: Record<string, string | undefined> | null,
+    isDetail = false
   ): string {
     if (key && keyMap[key]) {
+      const isEn = i18nState.lang === "en";
       const normalizedParams = params
         ? {
             ...params,
+            location: isEn ? params.locationEn || params.location : params.location,
+            station: isEn ? params.stationEn || localizeHypocenter(params.station || "") : params.station,
+            volcano: isEn && params.volcano ? localizeHypocenter(params.volcano) : params.volcano,
+            warning: isEn && params.warning ? localizeJmaDisasterText(params.warning) : params.warning,
             hypocenter: params.hypocenter ? localizeHypocenter(params.hypocenter) : undefined,
             maxScale: params.maxScale ? localizeScale(params.maxScale) : undefined,
           }
         : undefined;
       return t(keyMap[key], normalizedParams);
     }
-    return localizeLegacyEventText(fallback);
+    const localized = localizeLegacyEventText(fallback);
+    if (localized !== fallback && localized !== localizeHypocenter(fallback)) {
+      return localized;
+    }
+    return isDetail ? localizeLegacyDisasterDetail(fallback) : localizeLegacyDisasterTitle(fallback);
   }
 
   function detectCategory(typeStr: string): Category {
@@ -167,7 +188,7 @@
 
   function buildDisasterBadges(d: DisasterRecord): string[] {
     const badges: string[] = [];
-    if (d.alertLevel) badges.push(d.alertLevel);
+    if (d.alertLevel) badges.push(localizeAlertLevel(d.alertLevel));
     if (d.category) badges.push(d.category);
     if (d.populationExposed && d.populationExposed > 0) {
       badges.push(`${Math.round(d.populationExposed / 1000)}k pop`);
@@ -241,7 +262,7 @@
         distanceLabel: distMeta.distanceLabel,
         distanceTooltip: distMeta.distanceTooltip,
         title: resolveEventText(ev.titleKey, ev.title, ev.params),
-        detail: ev.detail || ev.detailKey ? resolveEventText(ev.detailKey, ev.detail, ev.params) : "",
+        detail: ev.detail || ev.detailKey ? resolveEventText(ev.detailKey, ev.detail, ev.params, true) : "",
         timestamp: ev.timestamp,
         timeMs: Number.isNaN(ms) ? 0 : ms,
         latitude: ev.latitude,
@@ -289,6 +310,12 @@
       if (byId.has(id)) continue;
       const sevRes = evaluateDisasterSeverity(d, cfg);
       const distMeta = formatDistanceMeta(sevRes);
+      const areaLabel =
+        i18nState.lang === "en"
+          ? d.areaNameEn || (d.areaName ? localizeJmaDisasterText(d.areaName) : "")
+          : d.areaName || "";
+      const detailText =
+        d.detail || d.detailKey ? resolveEventText(d.detailKey, d.detail || "", d.params, true) : "";
       byId.set(id, {
         id,
         category: "disaster",
@@ -299,8 +326,8 @@
         distanceKm: sevRes.distanceKm,
         distanceLabel: distMeta.distanceLabel,
         distanceTooltip: distMeta.distanceTooltip,
-        title: d.title,
-        detail: [d.areaName, d.detail].filter(Boolean).join(" — "),
+        title: resolveEventText(d.titleKey, d.title, d.params),
+        detail: [areaLabel, detailText].filter(Boolean).join(" — "),
         timestamp: ts,
         timeMs: Number.isNaN(ms) ? 0 : ms,
         latitude: d.latitude || undefined,

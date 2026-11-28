@@ -1,6 +1,7 @@
 package collector
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -144,5 +145,87 @@ func TestMigrateAlertsIfNeeded(t *testing.T) {
 	_ = NewManager(st)
 	if v, ok, _ := st.GetMetaValue(alertMigrationKeyV2); !ok || v != "1" {
 		t.Fatalf("expected migration flag set to 1, got ok=%v v=%q", ok, v)
+	}
+}
+
+func TestBackfillSearchLocationFukuokaAndAmedasAlerts(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer st.Close()
+
+	cfg := store.DefaultConfig()
+	cfg.Locations = []store.ObservationLocation{
+		{
+			ID:        "city-1863967",
+			Name:      "福岡市 (福岡県)",
+			NameEn:    "福岡市中央区 (Fukuoka) (Fukuoka)",
+			Latitude:  33.5976,
+			Longitude: 130.4278,
+			Source:    "search",
+			IsPrimary: true,
+		},
+	}
+	if err := st.SaveConfig(cfg); err != nil {
+		t.Fatalf("SaveConfig: %v", err)
+	}
+
+	now := time.Now().UTC()
+	if err := st.SaveDisasterBatch([]store.DisasterRecord{
+		{
+			ID:        "amedas-91066-2026112710",
+			Source:    "mlit_river",
+			Category:  "flood",
+			Severity:  "critical",
+			Title:     "東: 0.0 mm/h (非常に激しい雨 (氾濫・土砂危険))",
+			Detail:    "1時間降水量 0.0 mm / 24時間降水量 284.0 mm",
+			AreaName:  "東",
+			StartedAt: now,
+			UpdatedAt: now,
+			IsActive:  true,
+		},
+	}); err != nil {
+		t.Fatalf("SaveDisasterBatch: %v", err)
+	}
+	if err := st.SaveEvent(store.EventRecord{
+		ID:        "dis-mlit_river-amedas-91066-2026112710",
+		Type:      "TWEARTH-DISASTER",
+		Severity:  "critical",
+		Title:     "東: 0.0 mm/h (非常に激しい雨 (氾濫・土砂危険))",
+		Detail:    "1時間降水量 0.0 mm / 24時間降水量 284.0 mm",
+		Timestamp: now,
+	}); err != nil {
+		t.Fatalf("SaveEvent: %v", err)
+	}
+
+	mgr := NewManager(st)
+	mgr.mlitRiver.stations = map[string]amedasStationMeta{
+		"91066": {ID: "91066", Name: "東", EnName: "Higashi"},
+	}
+
+	mgr.backfillSearchLocationNames(context.Background())
+	updatedCfg, err := st.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	if updatedCfg.Locations[0].NameEn != "Fukuoka (Fukuoka)" {
+		t.Fatalf("expected Fukuoka (Fukuoka), got %q", updatedCfg.Locations[0].NameEn)
+	}
+
+	mgr.backfillAmedasAlertI18n()
+	disasters, err := st.ListRecentDisasters(10, false)
+	if err != nil || len(disasters) != 1 {
+		t.Fatalf("ListRecentDisasters: %v len=%d", err, len(disasters))
+	}
+	if disasters[0].TitleKey != "event.amedasRain.dangerTitle" || disasters[0].Params["stationEn"] != "Higashi" || disasters[0].AreaNameEn != "Higashi" {
+		t.Fatalf("unexpected backfilled disaster: %+v", disasters[0])
+	}
+	events, err := st.ListEvents(10)
+	if err != nil || len(events) != 1 {
+		t.Fatalf("ListEvents: %v len=%d", err, len(events))
+	}
+	if events[0].TitleKey != "event.amedasRain.dangerTitle" || events[0].Params["stationEn"] != "Higashi" {
+		t.Fatalf("unexpected backfilled event: %+v", events[0])
 	}
 }

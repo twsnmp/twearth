@@ -287,6 +287,11 @@ export const ja = {
     tsunamiWatchTitle: "津波注意報発表",
     tsunamiCancelledTitle: "津波予報解除",
     eewTitle: "緊急地震速報 (EEW)",
+    amedasRainDangerTitle: "{station}: {rain1h} mm/h (非常に激しい雨 (氾濫・土砂危険))",
+    amedasRainWarningTitle: "{station}: {rain1h} mm/h (激しい雨 (浸水・増水警戒))",
+    amedasRainDetail: "1時間降水量 {rain1h} mm / 24時間降水量 {rain24h} mm",
+    volcanoTitle: "{volcano}: 噴火警戒レベル {level} ({warning})",
+    volcanoDetail: "{warning}",
   },
   ai: {
     button: "AI解説",

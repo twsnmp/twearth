@@ -17,11 +17,15 @@ type DisasterRecord struct {
 	Source            string      `json:"source"`   // "jma_extra" | "mlit_river" | "gdacs" | "eonet"
 	Category          string      `json:"category"` // "flood" | "landslide" | "snow" | "wildfire" | "storm" | "warning" | "volcano" | "quake" | "other"
 	Severity          string      `json:"severity"` // "critical" | "warning" | "info"
-	AlertLevel        string      `json:"alertLevel,omitempty"` // e.g. "Red", "Orange", "Green", "氾濫危険", "土砂災害警戒情報"
-	Title             string      `json:"title"`
-	Detail            string      `json:"detail,omitempty"`
-	AreaName          string      `json:"areaName,omitempty"`
-	Latitude          float64     `json:"latitude"`
+	AlertLevel        string            `json:"alertLevel,omitempty"` // e.g. "Red", "Orange", "Green", "氾濫危険", "土砂災害警戒情報"
+	Title             string            `json:"title"`
+	Detail            string            `json:"detail,omitempty"`
+	AreaName          string            `json:"areaName,omitempty"`
+	AreaNameEn        string            `json:"areaNameEn,omitempty"`
+	TitleKey          string            `json:"titleKey,omitempty"`
+	DetailKey         string            `json:"detailKey,omitempty"`
+	Params            map[string]string `json:"params,omitempty"`
+	Latitude          float64           `json:"latitude"`
 	Longitude         float64     `json:"longitude"`
 	Polygon           [][]float64 `json:"polygon,omitempty"` // optional [lon, lat] ring
 	PopulationExposed int64       `json:"populationExposed,omitempty"`

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/twsnmp/twearth/internal/store"
@@ -346,7 +347,7 @@ type openMeteoGeocodingResp struct {
 	Results []CitySearchResult `json:"results"`
 }
 
-// SearchCities queries Open-Meteo Geocoding API for matching cities.
+// SearchCities queries Open-Meteo Geocoding API for matching cities in both Japanese and English.
 func (c *OpenMeteoClient) SearchCities(ctx context.Context, query, lang string) ([]CitySearchResult, error) {
 	q := strings.TrimSpace(query)
 	if q == "" {
@@ -355,13 +356,84 @@ func (c *OpenMeteoClient) SearchCities(ctx context.Context, query, lang string) 
 	if lang != "ja" && lang != "en" {
 		lang = "en"
 	}
+
+	var (
+		jaRes, enRes []CitySearchResult
+		jaErr, enErr error
+		wg           sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		jaRes, jaErr = c.fetchSearchCitiesLang(ctx, q, "ja")
+	}()
+	go func() {
+		defer wg.Done()
+		enRes, enErr = c.fetchSearchCitiesLang(ctx, q, "en")
+	}()
+	wg.Wait()
+
+	if jaErr != nil && enErr != nil {
+		if lang == "ja" {
+			return nil, jaErr
+		}
+		return nil, enErr
+	}
+
+	return mergeCitySearchResults(jaRes, enRes, lang), nil
+}
+
+func (c *OpenMeteoClient) fetchSearchCitiesLang(ctx context.Context, query, lang string) ([]CitySearchResult, error) {
 	u := fmt.Sprintf(
 		"%s?name=%s&count=8&language=%s&format=json",
-		c.GeocodingBase, url.QueryEscape(q), lang,
+		c.GeocodingBase, url.QueryEscape(query), lang,
 	)
 	var resp openMeteoGeocodingResp
 	if err := fetchJSONLimited(ctx, c.Client, c.Limiter, ProviderOpenMeteo, u, &resp); err != nil {
 		return nil, err
 	}
 	return resp.Results, nil
+}
+
+func mergeCitySearchResults(jaRes, enRes []CitySearchResult, primaryLang string) []CitySearchResult {
+	jaByID := make(map[int64]CitySearchResult, len(jaRes))
+	for _, r := range jaRes {
+		jaByID[r.ID] = r
+	}
+	enByID := make(map[int64]CitySearchResult, len(enRes))
+	for _, r := range enRes {
+		enByID[r.ID] = r
+	}
+
+	primary := enRes
+	if primaryLang == "ja" {
+		primary = jaRes
+	}
+	if len(primary) == 0 {
+		if len(enRes) > 0 {
+			primary = enRes
+		} else {
+			primary = jaRes
+		}
+	}
+
+	out := make([]CitySearchResult, 0, len(primary))
+	for _, item := range primary {
+		jaItem, hasJa := jaByID[item.ID]
+		enItem, hasEn := enByID[item.ID]
+		if !hasJa {
+			jaItem = item
+		}
+		if !hasEn {
+			enItem = item
+		}
+		item.NameJa = jaItem.Name
+		item.Admin1Ja = jaItem.Admin1
+		item.CountryJa = jaItem.Country
+		item.NameEn = enItem.Name
+		item.Admin1En = enItem.Admin1
+		item.CountryEn = enItem.Country
+		out = append(out, item)
+	}
+	return out
 }

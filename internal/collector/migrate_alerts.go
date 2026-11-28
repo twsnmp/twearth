@@ -181,3 +181,133 @@ func eventTypeToCategory(evType string) string {
 		return "other"
 	}
 }
+
+const alertAmedasI18nKey = "alert_amedas_i18n_v1"
+
+// backfillAmedasAlertI18n populates TitleKey, DetailKey, AreaNameEn, and Params.stationEn
+// on previously persisted mlit_river alerts once the AMeDAS station master table is loaded.
+func (m *Manager) backfillAmedasAlertI18n() {
+	if m == nil || m.store == nil || m.mlitRiver == nil || !m.mlitRiver.HasStations() {
+		return
+	}
+	if val, ok, err := m.store.GetMetaValue(alertAmedasI18nKey); err == nil && ok && val == "1" {
+		return
+	}
+
+	resolveEn := func(stationID, stationName string) string {
+		if en := m.mlitRiver.LookupStationEnByID(stationID); en != "" {
+			return en
+		}
+		return m.mlitRiver.LookupStationEn(stationName)
+	}
+
+	var disChanged bool
+	_ = m.store.RewriteDisasters("mlit_river", func(rec store.DisasterRecord) (store.DisasterRecord, bool, bool) {
+		if rec.TitleKey != "" && rec.Params["stationEn"] != "" && rec.AreaNameEn != "" {
+			return rec, false, true
+		}
+		station, rain1h, rain24h, titleKey := parseLegacyAmedasAlert(rec.Title, rec.Detail, rec.AreaName, rec.Severity)
+		stationID := extractAmedasStationIDFromRecordID(rec.ID)
+		stationEn := resolveEn(stationID, station)
+		if stationEn == "" {
+			return rec, false, true
+		}
+		rec.TitleKey = titleKey
+		rec.DetailKey = "event.amedasRain.detail"
+		rec.AreaNameEn = stationEn
+		if rec.Params == nil {
+			rec.Params = make(map[string]string)
+		}
+		rec.Params["station"] = station
+		rec.Params["stationEn"] = stationEn
+		if rain1h != "" {
+			rec.Params["rain1h"] = rain1h
+		}
+		if rain24h != "" {
+			rec.Params["rain24h"] = rain24h
+		}
+		disChanged = true
+		return rec, true, true
+	})
+
+	_ = m.store.RewriteEvents(func(ev store.EventRecord) (store.EventRecord, bool, bool) {
+		if !strings.HasPrefix(ev.ID, "dis-mlit_river-") {
+			return ev, false, true
+		}
+		if ev.TitleKey != "" && ev.Params["stationEn"] != "" {
+			return ev, false, true
+		}
+		station, rain1h, rain24h, titleKey := parseLegacyAmedasAlert(ev.Title, ev.Detail, "", ev.BaseSeverity)
+		stationID := extractAmedasStationIDFromRecordID(strings.TrimPrefix(ev.ID, "dis-mlit_river-"))
+		stationEn := resolveEn(stationID, station)
+		if stationEn == "" {
+			return ev, false, true
+		}
+		ev.TitleKey = titleKey
+		ev.DetailKey = "event.amedasRain.detail"
+		if ev.Params == nil {
+			ev.Params = make(map[string]string)
+		}
+		ev.Params["station"] = station
+		ev.Params["stationEn"] = stationEn
+		if rain1h != "" {
+			ev.Params["rain1h"] = rain1h
+		}
+		if rain24h != "" {
+			ev.Params["rain24h"] = rain24h
+		}
+		return ev, true, true
+	})
+
+	if disChanged {
+		if recent, err := m.store.ListRecentDisasters(200, false); err == nil {
+			m.mu.Lock()
+			m.lastDisasters = recent
+			m.mu.Unlock()
+			m.emit("twearth:disasters-updated", recent)
+		}
+	}
+	_ = m.store.SetMetaValue(alertAmedasI18nKey, "1")
+}
+
+func extractAmedasStationIDFromRecordID(id string) string {
+	// Format: amedas-<stationID>-<YYYYMMDDHH>
+	if !strings.HasPrefix(id, "amedas-") {
+		return ""
+	}
+	rest := strings.TrimPrefix(id, "amedas-")
+	if idx := strings.IndexByte(rest, '-'); idx > 0 {
+		return rest[:idx]
+	}
+	return ""
+}
+
+func parseLegacyAmedasAlert(title, detail, areaName, severity string) (station, rain1h, rain24h, titleKey string) {
+	station = strings.TrimSpace(areaName)
+	if idx := strings.Index(title, ":"); idx > 0 {
+		if station == "" {
+			station = strings.TrimSpace(title[:idx])
+		}
+		after := strings.TrimSpace(title[idx+1:])
+		if mmIdx := strings.Index(after, "mm/h"); mmIdx > 0 {
+			rain1h = strings.TrimSpace(after[:mmIdx])
+		}
+	}
+	if strings.Contains(title, "非常に激しい雨") || strings.Contains(title, "氾濫・土砂危険") || severity == "critical" {
+		titleKey = "event.amedasRain.dangerTitle"
+	} else {
+		titleKey = "event.amedasRain.warningTitle"
+	}
+	// Detail format: "1時間降水量 0.0 mm / 24時間降水量 284.0 mm"
+	if parts := strings.Split(detail, "/"); len(parts) == 2 {
+		p1 := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(parts[0]), "1時間降水量"))
+		p1 = strings.TrimSpace(strings.TrimSuffix(p1, "mm"))
+		p2 := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(parts[1]), "24時間降水量"))
+		p2 = strings.TrimSpace(strings.TrimSuffix(p2, "mm"))
+		if rain1h == "" {
+			rain1h = p1
+		}
+		rain24h = p2
+	}
+	return station, rain1h, rain24h, titleKey
+}

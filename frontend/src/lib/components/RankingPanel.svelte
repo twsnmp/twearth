@@ -421,16 +421,20 @@
 
   async function addSearchedMunicipality(r: CitySearchResult) {
     errorMsg = "";
-    const isJp = r.country_code?.toUpperCase() === "JP" || r.country === "日本" || r.country === "Japan";
+    const isJp =
+      r.country === "日本" ||
+      r.country === "Japan" ||
+      r.countryJa === "日本" ||
+      r.countryEn === "Japan";
     try {
       await AppService.AddCustomMunicipality({
         id: `custom-geo-${r.id}`,
-        name: r.name,
-        nameEn: r.name,
-        prefecture: r.admin1 || r.country,
-        prefectureEn: r.admin1 || r.country,
-        country: r.country,
-        countryEn: r.country,
+        name: r.nameJa || r.name,
+        nameEn: r.nameEn || r.name,
+        prefecture: r.admin1Ja || r.admin1 || r.countryJa || r.country,
+        prefectureEn: r.admin1En || r.admin1 || r.countryEn || r.country,
+        country: r.countryJa || r.country,
+        countryEn: r.countryEn || r.country,
         region: "custom",
         group: isJp ? "japan" : "global",
         latitude: Number(r.latitude.toFixed(4)),

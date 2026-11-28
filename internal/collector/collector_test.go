@@ -524,3 +524,30 @@ func TestFetchLidenRetriesOnTransientTimeout(t *testing.T) {
 		t.Fatalf("expected 2 attempts and 1 strike, got attempts=%d lid=%+v", attempts, lid)
 	}
 }
+
+func TestSearchCitiesBilingualMerge(t *testing.T) {
+	client := mockHTTPClient(func(r *http.Request) (int, string) {
+		lang := r.URL.Query().Get("language")
+		if lang == "ja" {
+			return http.StatusOK, `{"results":[{"id":2128295,"name":"札幌市","country":"日本","admin1":"北海道","latitude":43.06417,"longitude":141.34694}]}`
+		}
+		return http.StatusOK, `{"results":[{"id":2128295,"name":"Sapporo","country":"Japan","admin1":"Hokkaido","latitude":43.06417,"longitude":141.34694}]}`
+	})
+	c := &OpenMeteoClient{
+		Client:        client,
+		GeocodingBase: "https://mock.local/search",
+	}
+	res, err := c.SearchCities(context.Background(), "札幌", "ja")
+	if err != nil {
+		t.Fatalf("SearchCities: %v", err)
+	}
+	if len(res) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(res))
+	}
+	if res[0].Name != "札幌市" || res[0].NameJa != "札幌市" || res[0].Admin1Ja != "北海道" {
+		t.Fatalf("unexpected ja fields: %+v", res[0])
+	}
+	if res[0].NameEn != "Sapporo" || res[0].Admin1En != "Hokkaido" {
+		t.Fatalf("unexpected en fields: %+v", res[0])
+	}
+}

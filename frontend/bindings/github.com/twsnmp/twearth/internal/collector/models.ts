@@ -13,6 +13,12 @@ export interface CitySearchResult {
     "name": string;
     "country": string;
     "admin1": string;
+    "nameJa"?: string;
+    "admin1Ja"?: string;
+    "countryJa"?: string;
+    "nameEn"?: string;
+    "admin1En"?: string;
+    "countryEn"?: string;
     "latitude": number;
     "longitude": number;
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -205,6 +206,8 @@ func (m *Manager) GetLatestState() LatestState {
 
 // Start launches background polling, history sync, and P2PQuake WebSocket loops until ctx is canceled.
 func (m *Manager) Start(ctx context.Context) {
+	go m.backfillSearchLocationNames(ctx)
+
 	go m.quake.ListenP2PWebSocket(ctx, m.reconnectCh, func(ev QuakeEvent) {
 		m.handleQuakeEvent(ev)
 	})
@@ -281,9 +284,10 @@ func (m *Manager) runDue(ctx context.Context, force bool) {
 						TitleKey:     "event.pressureDrop.title",
 						DetailKey:    "event.pressureDrop.detail",
 						Params: map[string]string{
-							"location": s.LocationName,
-							"delta":    fmt.Sprintf("%.1f", s.PressureDelta3h),
-							"pressure": fmt.Sprintf("%.1f", s.PressureMSL),
+							"location":   s.LocationName,
+							"locationEn": locationEnName(cfg, s.LocationID, s.LocationName),
+							"delta":      fmt.Sprintf("%.1f", s.PressureDelta3h),
+							"pressure":   fmt.Sprintf("%.1f", s.PressureMSL),
 						},
 						Latitude:  s.Latitude,
 						Longitude: s.Longitude,
@@ -309,10 +313,11 @@ func (m *Manager) runDue(ctx context.Context, force bool) {
 						TitleKey:     "event.snow.title",
 						DetailKey:    "event.snow.detail",
 						Params: map[string]string{
-							"location": s.LocationName,
-							"snowfall": fmt.Sprintf("%.1f", s.Snowfall),
-							"depth":    fmt.Sprintf("%.0f", s.SnowDepth*100),
-							"temp":     fmt.Sprintf("%.1f", s.Temperature2m),
+							"location":   s.LocationName,
+							"locationEn": locationEnName(cfg, s.LocationID, s.LocationName),
+							"snowfall":   fmt.Sprintf("%.1f", s.Snowfall),
+							"depth":      fmt.Sprintf("%.0f", s.SnowDepth*100),
+							"temp":       fmt.Sprintf("%.1f", s.Temperature2m),
 						},
 						Latitude:  s.Latitude,
 						Longitude: s.Longitude,
@@ -337,10 +342,11 @@ func (m *Manager) runDue(ctx context.Context, force bool) {
 						TitleKey:     "event.rain.title",
 						DetailKey:    "event.rain.detail",
 						Params: map[string]string{
-							"location": s.LocationName,
-							"precip":   fmt.Sprintf("%.1f", s.Precipitation),
-							"rain":     fmt.Sprintf("%.1f", s.Rain),
-							"showers":  fmt.Sprintf("%.1f", s.Showers),
+							"location":   s.LocationName,
+							"locationEn": locationEnName(cfg, s.LocationID, s.LocationName),
+							"precip":     fmt.Sprintf("%.1f", s.Precipitation),
+							"rain":       fmt.Sprintf("%.1f", s.Rain),
+							"showers":    fmt.Sprintf("%.1f", s.Showers),
 						},
 						Latitude:  s.Latitude,
 						Longitude: s.Longitude,
@@ -414,10 +420,11 @@ func (m *Manager) runDue(ctx context.Context, force bool) {
 						TitleKey:     "event.lightning.title",
 						DetailKey:    "event.lightning.detail",
 						Params: map[string]string{
-							"location": primary.Name,
-							"radius":   fmt.Sprintf("%.0f", cfg.LightningRadiusKm),
-							"count":    fmt.Sprintf("%d", lid.NearbyCount),
-							"time":     lid.ValidTime,
+							"location":   primary.Name,
+							"locationEn": primary.NameEn,
+							"radius":     fmt.Sprintf("%.0f", cfg.LightningRadiusKm),
+							"count":      fmt.Sprintf("%d", lid.NearbyCount),
+							"time":       lid.ValidTime,
 						},
 						Latitude:  primary.Latitude,
 						Longitude: primary.Longitude,
@@ -553,6 +560,7 @@ func (m *Manager) runDisasterCollectors(ctx context.Context, cfg store.Config, n
 		if err != nil {
 			log.Printf("collector mlit_river error: %v", err)
 		} else {
+			m.backfillAmedasAlertI18n()
 			if len(pts) > 0 {
 				if err := m.store.SaveRiverTimeSeriesBatch(pts); err != nil {
 					log.Printf("store SaveRiverTimeSeriesBatch error: %v", err)
@@ -665,6 +673,9 @@ func (m *Manager) persistAndNotifyDisasters(items []store.DisasterRecord) {
 					BaseSeverity: d.Severity,
 					Title:        d.Title,
 					Detail:       d.Detail,
+					TitleKey:     d.TitleKey,
+					DetailKey:    d.DetailKey,
+					Params:       d.Params,
 					Latitude:     d.Latitude,
 					Longitude:    d.Longitude,
 					Timestamp:    d.UpdatedAt,
@@ -786,6 +797,13 @@ func (m *Manager) processVolcanoAlerts(vols []VolcanoInfo, cfg store.Config) {
 				BaseSeverity: baseSev,
 				Title:        fmt.Sprintf("%s: 噴火警戒レベル %d (%s)", v.Name, v.AlertLevel, v.WarningTitle),
 				Detail:       v.WarningTitle,
+				TitleKey:     "event.volcano.title",
+				DetailKey:    "event.volcano.detail",
+				Params: map[string]string{
+					"volcano": v.Name,
+					"level":   fmt.Sprintf("%d", v.AlertLevel),
+					"warning": v.WarningTitle,
+				},
 				Latitude:     v.Latitude,
 				Longitude:    v.Longitude,
 				Timestamp:    time.Now().UTC(),
@@ -903,4 +921,155 @@ func (m *Manager) emit(eventName string, data any) {
 	if m.app != nil {
 		m.app.Event.Emit(eventName, data)
 	}
+}
+
+func (m *Manager) backfillSearchLocationNames(ctx context.Context) {
+	if m == nil || m.store == nil {
+		return
+	}
+	cfg, err := m.store.GetConfig()
+	if err != nil {
+		return
+	}
+	builtins := store.BuiltinMunicipalities()
+	changed := false
+
+	for i := range cfg.Locations {
+		loc := &cfg.Locations[i]
+		if loc.Source != "search" || loc.Name == "" {
+			continue
+		}
+		if loc.Name != loc.NameEn && !containsNonASCII(loc.NameEn) && containsNonASCII(loc.Name) {
+			continue
+		}
+		if m.resolveBilingualLocationName(ctx, loc, builtins) {
+			changed = true
+		}
+	}
+
+	if !changed {
+		return
+	}
+	if err := m.store.SaveConfig(cfg); err != nil {
+		log.Printf("backfillSearchLocationNames SaveConfig error: %v", err)
+		return
+	}
+	m.emit("twearth:config-updated", cfg)
+}
+
+func (m *Manager) resolveBilingualLocationName(ctx context.Context, loc *store.ObservationLocation, builtins []store.MunicipalityEntry) bool {
+	isNonASCII := containsNonASCII(loc.Name)
+	needEn := loc.Name == loc.NameEn || containsNonASCII(loc.NameEn)
+	needJa := loc.Name == loc.NameEn || !isNonASCII
+
+	// 1. Try offline match against built-in municipality catalog by proximity (<= 15 km),
+	//    requiring clean ASCII NameEn and non-ASCII Name so ward stubs with Japanese NameEn are skipped.
+	bestDist := 15.0
+	var bestMuni *store.MunicipalityEntry
+	for idx := range builtins {
+		mu := &builtins[idx]
+		if mu.Name == "" || mu.NameEn == "" || containsNonASCII(mu.NameEn) || !containsNonASCII(mu.Name) {
+			continue
+		}
+		d := HaversineKm(loc.Latitude, loc.Longitude, mu.Latitude, mu.Longitude)
+		if d <= bestDist {
+			bestDist = d
+			bestMuni = mu
+		}
+	}
+	if bestMuni != nil {
+		if needEn {
+			en := bestMuni.NameEn
+			if bestMuni.PrefectureEn != "" && !strings.Contains(en, "(") {
+				en = fmt.Sprintf("%s (%s)", bestMuni.NameEn, bestMuni.PrefectureEn)
+			}
+			if en != loc.NameEn {
+				loc.NameEn = en
+				return true
+			}
+		}
+		if needJa {
+			ja := bestMuni.Name
+			if bestMuni.Prefecture != "" && !strings.Contains(ja, "(") {
+				ja = fmt.Sprintf("%s (%s)", bestMuni.Name, bestMuni.Prefecture)
+			}
+			if ja != loc.Name {
+				loc.Name = ja
+				return true
+			}
+		}
+	}
+
+	// 2. Fallback to Open-Meteo Geocoding API lookup.
+	if m.openMeteo == nil {
+		return false
+	}
+	baseName := strings.TrimSpace(loc.Name)
+	if idx := strings.Index(baseName, " ("); idx > 0 {
+		baseName = strings.TrimSpace(baseName[:idx])
+	}
+	if baseName == "" {
+		return false
+	}
+	results, err := m.openMeteo.SearchCities(ctx, baseName, "en")
+	if err != nil || len(results) == 0 {
+		return false
+	}
+	bestResDist := 25.0
+	var bestRes *CitySearchResult
+	for idx := range results {
+		r := &results[idx]
+		d := HaversineKm(loc.Latitude, loc.Longitude, r.Latitude, r.Longitude)
+		if d <= bestResDist {
+			bestResDist = d
+			bestRes = r
+		}
+	}
+	if bestRes == nil {
+		return false
+	}
+	if needEn && bestRes.NameEn != "" && !containsNonASCII(bestRes.NameEn) {
+		en := bestRes.NameEn
+		if bestRes.Admin1En != "" && !containsNonASCII(bestRes.Admin1En) {
+			en = fmt.Sprintf("%s (%s)", bestRes.NameEn, bestRes.Admin1En)
+		}
+		if en != loc.NameEn {
+			loc.NameEn = en
+			return true
+		}
+	}
+	if needJa && bestRes.NameJa != "" {
+		ja := bestRes.NameJa
+		if bestRes.Admin1Ja != "" {
+			ja = fmt.Sprintf("%s (%s)", bestRes.NameJa, bestRes.Admin1Ja)
+		}
+		if ja != loc.Name {
+			loc.Name = ja
+			return true
+		}
+	}
+	return false
+}
+
+func containsNonASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return true
+		}
+	}
+	return false
+}
+
+func locationEnName(cfg store.Config, locID, fallback string) string {
+	for _, l := range cfg.Locations {
+		if l.ID == locID {
+			if l.NameEn != "" {
+				return l.NameEn
+			}
+			if l.Name != "" {
+				return l.Name
+			}
+		}
+	}
+	return fallback
 }

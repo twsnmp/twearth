@@ -228,13 +228,18 @@
     const id = `city-${res.id}`;
     const list = draft.locations ?? [];
     if (list.some((l) => l.id === id)) return;
-    const label = res.admin1 ? `${res.name} (${res.admin1})` : res.name;
+    const jaBase = res.nameJa || res.name;
+    const jaAdmin = res.admin1Ja || res.admin1;
+    const enBase = res.nameEn || res.name;
+    const enAdmin = res.admin1En || res.admin1;
+    const name = jaAdmin ? `${jaBase} (${jaAdmin})` : jaBase;
+    const nameEn = enAdmin ? `${enBase} (${enAdmin})` : enBase;
     draft.locations = [
       ...list,
       {
         id,
-        name: label,
-        nameEn: label,
+        name,
+        nameEn,
         latitude: Number(res.latitude.toFixed(4)),
         longitude: Number(res.longitude.toFixed(4)),
         source: "search",

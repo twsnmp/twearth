@@ -43,6 +43,7 @@ func NewMlitRiverClient(rl *RateLimiter, cache *HTTPCache) *MlitRiverClient {
 type amedasStationMeta struct {
 	ID        string
 	Name      string
+	EnName    string
 	Type      string
 	Latitude  float64
 	Longitude float64
@@ -93,6 +94,44 @@ func (c *MlitRiverClient) ensureMaster(ctx context.Context) error {
 	return nil
 }
 
+// LookupStationEn returns the official JMA English station name for a Japanese station name.
+func (c *MlitRiverClient) LookupStationEn(kjName string) string {
+	if c == nil || kjName == "" {
+		return ""
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, st := range c.stations {
+		if st.Name == kjName && st.EnName != "" {
+			return st.EnName
+		}
+	}
+	return ""
+}
+
+// LookupStationEnByID returns the official JMA English station name by AMeDAS station ID.
+func (c *MlitRiverClient) LookupStationEnByID(id string) string {
+	if c == nil || id == "" {
+		return ""
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if st, ok := c.stations[id]; ok {
+		return st.EnName
+	}
+	return ""
+}
+
+// HasStations reports whether the AMeDAS station master table has been loaded.
+func (c *MlitRiverClient) HasStations() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.stations) > 0
+}
+
 // ParseAmedasTable parses JMA amedastable.json into station metadata keyed by station ID.
 func ParseAmedasTable(raw []byte) (map[string]amedasStationMeta, error) {
 	var tbl map[string]amedasTableEntry
@@ -107,12 +146,17 @@ func ParseAmedasTable(raw []byte) (map[string]amedasStationMeta, error) {
 		lat := entry.Lat[0] + entry.Lat[1]/60.0
 		lon := entry.Lon[0] + entry.Lon[1]/60.0
 		name := strings.TrimSpace(entry.KjName)
+		enName := strings.TrimSpace(entry.EnName)
 		if name == "" {
-			name = strings.TrimSpace(entry.EnName)
+			name = enName
+		}
+		if enName == "" {
+			enName = name
 		}
 		out[id] = amedasStationMeta{
 			ID:        id,
 			Name:      name,
+			EnName:    enName,
 			Type:      entry.Type,
 			Latitude:  lat,
 			Longitude: lon,
@@ -232,9 +276,15 @@ func ParseAmedasMapFiltered(raw []byte, obsAt time.Time, stations map[string]ame
 		if status == "danger" || status == "warning" {
 			sev := "warning"
 			lvl := "激しい雨 (浸水・増水警戒)"
+			titleKey := "event.amedasRain.warningTitle"
 			if status == "danger" {
 				sev = "critical"
 				lvl = "非常に激しい雨 (氾濫・土砂危険)"
+				titleKey = "event.amedasRain.dangerTitle"
+			}
+			enName := meta.EnName
+			if enName == "" {
+				enName = meta.Name
 			}
 			alerts = append(alerts, store.DisasterRecord{
 				ID:         fmt.Sprintf("amedas-%s-%s", meta.ID, obsAt.UTC().Format("2006010215")),
@@ -245,6 +295,15 @@ func ParseAmedasMapFiltered(raw []byte, obsAt time.Time, stations map[string]ame
 				Title:      fmt.Sprintf("%s: %.1f mm/h (%s)", meta.Name, rain1h, lvl),
 				Detail:     fmt.Sprintf("1時間降水量 %.1f mm / 24時間降水量 %.1f mm", rain1h, rain24h),
 				AreaName:   meta.Name,
+				AreaNameEn: enName,
+				TitleKey:   titleKey,
+				DetailKey:  "event.amedasRain.detail",
+				Params: map[string]string{
+					"station":   meta.Name,
+					"stationEn": enName,
+					"rain1h":    fmt.Sprintf("%.1f", rain1h),
+					"rain24h":   fmt.Sprintf("%.1f", rain24h),
+				},
 				Latitude:   meta.Latitude,
 				Longitude:  meta.Longitude,
 				StartedAt:  obsAt.UTC(),

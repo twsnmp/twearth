@@ -101,6 +101,12 @@ type CitySearchResult struct {
 	Name      string  `json:"name"`
 	Country   string  `json:"country"`
 	Admin1    string  `json:"admin1"`
+	NameJa    string  `json:"nameJa,omitempty"`
+	Admin1Ja  string  `json:"admin1Ja,omitempty"`
+	CountryJa string  `json:"countryJa,omitempty"`
+	NameEn    string  `json:"nameEn,omitempty"`
+	Admin1En  string  `json:"admin1En,omitempty"`
+	CountryEn string  `json:"countryEn,omitempty"`
 	Latitude  float64 `json:"latitude"`
 	Longitude float64 `json:"longitude"`
 }

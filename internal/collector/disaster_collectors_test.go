@@ -311,3 +311,34 @@ func TestConditionalHTTP304Cache(t *testing.T) {
 		t.Fatalf("second fetch expected 304 notModified=true, got notMod=%v err=%v", notMod2, err)
 	}
 }
+
+func TestParseAmedasBilingualAlertFields(t *testing.T) {
+	tableJSON := []byte(`{
+		"91066": {"type": "C", "kjName": "東", "enName": "Higashi", "lat": [26, 36.8], "lon": [128, 7.6]}
+	}`)
+	stations, err := ParseAmedasTable(tableJSON)
+	if err != nil {
+		t.Fatalf("ParseAmedasTable: %v", err)
+	}
+	if stations["91066"].EnName != "Higashi" {
+		t.Fatalf("expected EnName=Higashi, got %q", stations["91066"].EnName)
+	}
+
+	mapJSON := []byte(`{
+		"91066": {"precipitation1h": [0.0, 0], "precipitation24h": [284.0, 0]}
+	}`)
+	_, alerts, err := ParseAmedasMapFiltered(mapJSON, time.Date(2026, 11, 27, 10, 10, 0, 0, time.UTC), stations, map[string]bool{"91066": true})
+	if err != nil {
+		t.Fatalf("ParseAmedasMapFiltered: %v", err)
+	}
+	if len(alerts) != 1 {
+		t.Fatalf("expected 1 alert, got %d", len(alerts))
+	}
+	al := alerts[0]
+	if al.TitleKey != "event.amedasRain.dangerTitle" || al.DetailKey != "event.amedasRain.detail" {
+		t.Fatalf("unexpected keys: titleKey=%q detailKey=%q", al.TitleKey, al.DetailKey)
+	}
+	if al.AreaNameEn != "Higashi" || al.Params["stationEn"] != "Higashi" {
+		t.Fatalf("unexpected en fields: areaNameEn=%q params=%+v", al.AreaNameEn, al.Params)
+	}
+}

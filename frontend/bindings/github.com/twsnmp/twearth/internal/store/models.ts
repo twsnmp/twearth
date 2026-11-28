@@ -224,6 +224,10 @@ export interface DisasterRecord {
     "title": string;
     "detail"?: string;
     "areaName"?: string;
+    "areaNameEn"?: string;
+    "titleKey"?: string;
+    "detailKey"?: string;
+    "params"?: { [_ in string]?: string } | null;
     "latitude": number;
     "longitude": number;
 
