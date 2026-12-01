@@ -29,6 +29,7 @@
   import CorrelationPanel from "./lib/components/CorrelationPanel.svelte";
   import CorrelationDiscoveryPanel from "./lib/components/CorrelationDiscoveryPanel.svelte";
   import RankingPanel from "./lib/components/RankingPanel.svelte";
+  import RankingHeatmapPanel from "./lib/components/RankingHeatmapPanel.svelte";
 
   const view: WindowView = getWindowView();
   const winId: string = getWindowId();
@@ -217,6 +218,10 @@
     {:else if view === "ranking" && !appState.platform.isMobile}
       <section class="panel full-panel">
         <RankingPanel />
+      </section>
+    {:else if view === "rankingHeatmap" && !appState.platform.isMobile}
+      <section class="panel full-panel">
+        <RankingHeatmapPanel />
       </section>
     {:else}
       <LocationStrip />

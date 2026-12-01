@@ -28,15 +28,20 @@ type AppService struct {
 	winMu   sync.Mutex
 	winSeq  int
 	windows map[string]*analysisWindowEntry
+
+	rankingSnapshotMu  sync.RWMutex
+	rankingSnapshotSeq int
+	rankingSnapshots   map[string]RankingHeatmapSnapshot
 }
 
 // NewAppService creates the main Wails service instance.
 func NewAppService(st *store.Store, upd updater.Service, col *collector.Manager) *AppService {
 	svc := &AppService{
-		store:     st,
-		updater:   upd,
-		collector: col,
-		windows:   make(map[string]*analysisWindowEntry),
+		store:            st,
+		updater:          upd,
+		collector:        col,
+		windows:          make(map[string]*analysisWindowEntry),
+		rankingSnapshots: make(map[string]RankingHeatmapSnapshot),
 	}
 	svc.discovery = analysis.NewDiscoveryManager(
 		st,

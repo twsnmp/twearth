@@ -13,6 +13,7 @@
   import {
     appState,
     focusMapAt,
+    openAnalysisWindowWithOptions,
     openViewAI,
     saveAppConfig,
     searchCities,
@@ -595,6 +596,63 @@
     });
   }
 
+  function rangeLabel(rk: string): string {
+    switch (rk) {
+      case "1y":
+        return t("ranking.heatmap.range1y");
+      case "3y":
+        return t("ranking.heatmap.range3y");
+      case "5y":
+        return t("ranking.heatmap.range5y");
+      case "10y":
+        return t("ranking.heatmap.range10y");
+      case "all":
+        return t("ranking.heatmap.rangeAll");
+      default:
+        return rk;
+    }
+  }
+
+  function scopeDisplayLabel(): string {
+    switch (scope) {
+      case "japan_all":
+        return t("ranking.scopeJapanAll");
+      case "japan_region":
+        return region !== "all" ? regionLabel(region) : t("ranking.scopeJapanRegion");
+      case "japan_pref":
+        return prefecture !== "all" ? prefecture : t("ranking.scopeJapanPref");
+      case "global":
+        return region !== "all" ? regionLabel(region) : t("ranking.scopeGlobal");
+      case "custom":
+        return t("ranking.scopeCustom");
+      case "all":
+        return t("ranking.scopeAll");
+      default:
+        return scope;
+    }
+  }
+
+  async function openHeatmapWindow() {
+    if (items.length === 0) return;
+    errorMsg = "";
+    try {
+      const topWeights = Object.entries(weights)
+        .filter(([, w]) => w > 0)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([k, w]) => `${factorLabel(k)}:${Math.round(w)}`)
+        .join(" ");
+      const label = [scopeDisplayLabel(), rangeLabel(rangeKey), topWeights].filter(Boolean).join(" · ");
+      const snapId = await AppService.CreateRankingHeatmapSnapshot(label);
+      await openAnalysisWindowWithOptions({
+        view: "rankingHeatmap",
+        cacheKey: snapId,
+      });
+    } catch (e) {
+      errorMsg = e instanceof Error ? e.message : String(e);
+    }
+  }
+
   function mergeBatchAndAssignRanks(current: RankingResultItem[], incoming: RankingResultItem[]): RankingResultItem[] {
     const byId = new Map<string, RankingResultItem>();
     for (const it of current) {
@@ -979,6 +1037,11 @@
         <span class="count-pill">
           {filteredItems.length} / {items.length}
         </span>
+        {#if items.length > 0}
+          <button class="chip-btn" type="button" onclick={openHeatmapWindow}>
+            🗺 {t("ranking.openHeatmapBtn")}
+          </button>
+        {/if}
         {#if filteredItems.length > 0}
           <button class="chip-btn" type="button" onclick={explainRankingViewWithAI}>
             ✨ {t("ranking.explainViewBtn")}

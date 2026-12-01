@@ -36,6 +36,7 @@ func init() {
 	application.RegisterEvent[analysis.RankingProgress]("twearth:ranking-progress")
 	application.RegisterEvent[[]analysis.RankingResultItem]("twearth:ranking-results-batch")
 	application.RegisterEvent[app.FocusMapEvent]("twearth:focus-map")
+	application.RegisterEvent[app.RankingHeatmapSyncViewEvent]("twearth:ranking-heatmap-sync-view")
 }
 
 func main() {

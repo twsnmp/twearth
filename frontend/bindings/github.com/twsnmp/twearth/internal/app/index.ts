@@ -11,5 +11,7 @@ export type {
     AnalysisWindowOptions,
     AskRequest,
     DownloadProgressEvent,
-    FocusMapEvent
+    FocusMapEvent,
+    RankingHeatmapSnapshot,
+    RankingHeatmapSyncViewEvent
 } from "./models.js";

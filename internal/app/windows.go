@@ -41,9 +41,10 @@ var analysisTitleMap = map[string]string{
 	"synoptic":    "twearth — Synoptic & Upper-Air Analysis",
 	"marine":      "twearth — Marine & SST Analysis",
 	"events":      "twearth — Event & Hazard Feed",
-	"correlation": "twearth — Correlation Analysis",
-	"discovery":   "twearth — Correlation Discovery",
-	"ranking":     "twearth — Regional Ranking Analysis",
+	"correlation":    "twearth — Correlation Analysis",
+	"discovery":      "twearth — Correlation Discovery",
+	"ranking":        "twearth — Regional Ranking Analysis",
+	"rankingHeatmap": "twearth — Ranking Heatmap",
 }
 
 // FocusMapEvent is emitted to focus the main window's map on a specific coordinate.
@@ -108,6 +109,8 @@ func (s *AppService) OpenAnalysisWindowWithOptions(opts AnalysisWindowOptions) e
 		width, height = 1180, 780
 	} else if opts.View == "discovery" || opts.View == "ranking" {
 		width, height = 1280, 820
+	} else if opts.View == "rankingHeatmap" {
+		width, height = 1120, 760
 	}
 
 	winOpts := application.WebviewWindowOptions{
@@ -135,6 +138,11 @@ func (s *AppService) OpenAnalysisWindowWithOptions(opts AnalysisWindowOptions) e
 		s.winMu.Lock()
 		delete(s.windows, winID)
 		s.winMu.Unlock()
+		if opts.View == "rankingHeatmap" && opts.CacheKey != "" {
+			s.rankingSnapshotMu.Lock()
+			delete(s.rankingSnapshots, opts.CacheKey)
+			s.rankingSnapshotMu.Unlock()
+		}
 	})
 
 	s.winMu.Lock()

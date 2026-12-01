@@ -49,6 +49,11 @@ export const TwearthGpuDownloadProgress = "twearth:gpu-download-progress";
 export const TwearthModelDownloadProgress = "twearth:model-download-progress";
 
 /**
+ * Name of the custom event "twearth:ranking-heatmap-sync-view".
+ */
+export const TwearthRankingHeatmapSyncView = "twearth:ranking-heatmap-sync-view";
+
+/**
  * Name of the custom event "twearth:ranking-progress".
  */
 export const TwearthRankingProgress = "twearth:ranking-progress";

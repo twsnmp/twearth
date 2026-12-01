@@ -114,6 +114,13 @@ export function CloseAllAnalysisWindows(): $CancellablePromise<void> {
 }
 
 /**
+ * CreateRankingHeatmapSnapshot saves a snapshot of the current ranking results and config for a separate heatmap window.
+ */
+export function CreateRankingHeatmapSnapshot(label: string): $CancellablePromise<string> {
+    return $Call.ByID(2403729737, label);
+}
+
+/**
  * DeleteCorrelationCacheEntries deletes specific remembered correlation entries by key.
  */
 export function DeleteCorrelationCacheEntries(keys: string[] | null): $CancellablePromise<number> {
@@ -272,6 +279,13 @@ export function GetMunicipalityRankingStatus(): $CancellablePromise<analysis$0.R
  */
 export function GetPlatformInfo(): $CancellablePromise<platform$0.Info> {
     return $Call.ByID(1842879538);
+}
+
+/**
+ * GetRankingHeatmapSnapshot returns a previously created ranking heatmap snapshot by ID.
+ */
+export function GetRankingHeatmapSnapshot(id: string): $CancellablePromise<$models.RankingHeatmapSnapshot> {
+    return $Call.ByID(288417839, id);
 }
 
 /**
@@ -554,6 +568,13 @@ export function StartMunicipalityRanking(cfg: analysis$0.RankingConfig): $Cancel
  */
 export function SyncDisasterLore(): $CancellablePromise<number> {
     return $Call.ByID(2144874139);
+}
+
+/**
+ * SyncRankingHeatmapView broadcasts map viewport coordinates to other open ranking heatmap windows.
+ */
+export function SyncRankingHeatmapView(sourceWinID: string, lat: number, lon: number, zoom: number): $CancellablePromise<void> {
+    return $Call.ByID(2070287831, sourceWinID, lat, lon, zoom);
 }
 
 /**

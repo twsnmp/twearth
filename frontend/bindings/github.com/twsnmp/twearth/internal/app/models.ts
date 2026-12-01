@@ -4,6 +4,9 @@
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as ai$0 from "../ai/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as analysis$0 from "../analysis/models.js";
 
 /**
  * AIHardwareStatus contains hardware acceleration details and local model/lib paths.
@@ -58,6 +61,27 @@ export interface DownloadProgressEvent {
  * FocusMapEvent is emitted to focus the main window's map on a specific coordinate.
  */
 export interface FocusMapEvent {
+    "lat": number;
+    "lon": number;
+    "zoom": number;
+}
+
+/**
+ * RankingHeatmapSnapshot stores an immutable snapshot of ranking results and config for a heatmap window.
+ */
+export interface RankingHeatmapSnapshot {
+    "id": string;
+    "label"?: string;
+    "config": analysis$0.RankingConfig;
+    "items": analysis$0.RankingResultItem[] | null;
+    "createdAt": string;
+}
+
+/**
+ * RankingHeatmapSyncViewEvent is emitted when a heatmap window syncs its map viewport to peer heatmap windows.
+ */
+export interface RankingHeatmapSyncViewEvent {
+    "sourceWinId": string;
     "lat": number;
     "lon": number;
     "zoom": number;

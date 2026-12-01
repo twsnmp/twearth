@@ -35,7 +35,7 @@ import { applyLanguageSetting, i18nState } from "../i18n/index.svelte";
 import { evaluateQuakeSeverity } from "../alertSeverity";
 
 export type MobileTab = "map" | "charts" | "marine" | "events";
-export type WindowView = "main" | "charts" | "synoptic" | "marine" | "events" | "correlation" | "discovery" | "ranking";
+export type WindowView = "main" | "charts" | "synoptic" | "marine" | "events" | "correlation" | "discovery" | "ranking" | "rankingHeatmap";
 export type WindowLayout = "grid" | "horizontal" | "vertical" | "cascade";
 
 export interface WindowInitialParams {
@@ -153,7 +153,8 @@ export function getWindowView(): WindowView {
     v === "events" ||
     v === "correlation" ||
     v === "discovery" ||
-    v === "ranking"
+    v === "ranking" ||
+    v === "rankingHeatmap"
   ) {
     return v;
   }
