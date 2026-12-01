@@ -139,6 +139,7 @@ type RadarTileInfo struct {
 type VolcanoInfo struct {
 	Code         string  `json:"code"`
 	Name         string  `json:"name"`
+	NameEn       string  `json:"nameEn,omitempty"`
 	Latitude     float64 `json:"latitude"`
 	Longitude    float64 `json:"longitude"`
 	AlertLevel   int     `json:"alertLevel"`

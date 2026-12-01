@@ -1,11 +1,21 @@
 package analysis
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/twsnmp/twearth/internal/store"
 )
+
+func containsJapaneseRune(s string) bool {
+	for _, r := range s {
+		if (r >= 0x3000 && r <= 0x9fff) || (r >= 0xff00 && r <= 0xffef) {
+			return true
+		}
+	}
+	return false
+}
 
 type customTestFactor struct{}
 
@@ -38,8 +48,12 @@ func TestBuiltinMunicipalitiesCatalog(t *testing.T) {
 	var jpCount, globalCount int
 	prefSet := make(map[string]bool)
 	for _, m := range all {
-		if m.ID == "" || m.Name == "" || (m.Latitude == 0 && m.Longitude == 0) {
+		if m.ID == "" || m.Name == "" || m.NameEn == "" || (m.Latitude == 0 && m.Longitude == 0) {
 			t.Fatalf("invalid municipality entry: %+v", m)
+		}
+		if containsJapaneseRune(m.NameEn) || containsJapaneseRune(m.PrefectureEn) || containsJapaneseRune(m.CountryEn) {
+			t.Fatalf("expected English fields without Japanese runes for %s (%s): nameEn=%q prefEn=%q countryEn=%q",
+				m.ID, m.Name, m.NameEn, m.PrefectureEn, m.CountryEn)
 		}
 		if m.Group == "japan" {
 			jpCount++
@@ -222,5 +236,94 @@ func TestDualBaseline12Factors(t *testing.T) {
 				t.Fatalf("expected %s to be applicable for %s in international mode, got %+v", fid, r.Municipality.ID, fs)
 			}
 		}
+	}
+}
+
+func TestEnglishRankingSummariesAndLegacyCacheRefresh(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	wake, ok := store.GetBuiltinMunicipality("jp-33-020")
+	if !ok {
+		t.Fatalf("expected jp-33-020 (Wake-cho) in builtin catalog")
+	}
+	if wake.NameEn != "Wake-cho" {
+		t.Fatalf("expected Wake-cho for jp-33-020, got %q", wake.NameEn)
+	}
+
+	now := time.Now().UTC()
+	_ = st.SaveQuakeBatch([]store.QuakeRecord{
+		{
+			ID:         "q-tottori",
+			Source:     "p2pquake",
+			Hypocenter: "鳥取県東部",
+			Magnitude:  2.7,
+			MaxScale:   "1",
+			Latitude:   35.35,
+			Longitude:  134.25,
+			OccurredAt: now.Add(-48 * time.Hour),
+		},
+	})
+	_ = st.SaveDisasterLoreBatch([]store.DisasterLoreRecord{
+		{
+			ID:           "lore-1",
+			Name:         "高潮記念碑",
+			DisasterKind: "高潮・洪水",
+			Category:     "flood",
+			Year:         1934,
+			Latitude:     wake.Latitude + 0.02,
+			Longitude:    wake.Longitude + 0.02,
+		},
+	})
+
+	mgr := NewRankingManager(st, nil, nil, nil, nil)
+	res := mgr.EvaluateSubset(defaultRankingConfig(), []store.MunicipalityEntry{wake})
+	if len(res) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(res))
+	}
+	for fid, fs := range res[0].FactorScores {
+		if fs.SummaryEn == "" {
+			t.Fatalf("expected non-empty SummaryEn for factor %s", fid)
+		}
+		if containsJapaneseRune(fs.SummaryEn) {
+			t.Fatalf("unexpected Japanese rune in SummaryEn for %s: %q", fid, fs.SummaryEn)
+		}
+		if fs.Applicable && len(fs.HighlightsEn) == 0 {
+			t.Fatalf("expected non-empty HighlightsEn for applicable factor %s", fid)
+		}
+		for _, h := range fs.HighlightsEn {
+			if containsJapaneseRune(h) {
+				t.Fatalf("unexpected Japanese rune in HighlightsEn for %s: %q", fid, h)
+			}
+		}
+	}
+
+	// Simulate a legacy cached item in bbolt with Japanese NameEn and verify ListResults refreshes it.
+	legacyItem := res[0]
+	legacyItem.Municipality.NameEn = "和気町 (Okayama)"
+	rawLegacy, err := json.Marshal(legacyItem)
+	if err != nil {
+		t.Fatalf("marshal legacy item: %v", err)
+	}
+	if err := st.SaveRankingCacheBatch([]store.RankingCacheEntry{
+		{
+			ID:          wake.ID,
+			TotalScore:  legacyItem.TotalScore,
+			PayloadJSON: rawLegacy,
+			UpdatedAt:   now,
+		},
+	}); err != nil {
+		t.Fatalf("save legacy cache: %v", err)
+	}
+
+	loaded, err := mgr.ListResults()
+	if err != nil {
+		t.Fatalf("ListResults: %v", err)
+	}
+	if len(loaded) != 1 || loaded[0].Municipality.NameEn != "Wake-cho" {
+		t.Fatalf("expected ListResults to refresh builtin NameEn to Wake-cho, got %+v", loaded)
 	}
 }

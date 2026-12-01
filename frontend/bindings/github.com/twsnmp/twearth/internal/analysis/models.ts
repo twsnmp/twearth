@@ -376,8 +376,10 @@ export interface RankingFactorScore {
      */
     "applicable": boolean;
     "summary": string;
+    "summaryEn"?: string;
     "metrics"?: { [_ in string]?: number } | null;
     "highlights"?: string[] | null;
+    "highlightsEn"?: string[] | null;
 }
 
 /**
@@ -402,6 +404,7 @@ export interface RankingProgress {
     "skipped": number;
     "errors": number;
     "currentMunicipality"?: string;
+    "currentMunicipalityEn"?: string;
     "lastError"?: string;
     "startedAt"?: string | null;
     "updatedAt": string;

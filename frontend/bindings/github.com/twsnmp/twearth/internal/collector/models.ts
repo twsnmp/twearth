@@ -221,6 +221,7 @@ export interface SynopticData {
 export interface VolcanoInfo {
     "code": string;
     "name": string;
+    "nameEn"?: string;
     "latitude": number;
     "longitude": number;
     "alertLevel": number;

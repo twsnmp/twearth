@@ -21,6 +21,7 @@
     getWindowInitialParams,
   } from "../stores/appState.svelte";
   import { i18nState, t } from "../i18n/index.svelte";
+  import { localizePrefectureName } from "../i18n/rankingText";
   import { buildRadarGeometry, CANONICAL_FACTOR_ORDER, scoreTierClass } from "../rankingRadar";
 
   let mapEl: HTMLDivElement;
@@ -193,7 +194,7 @@
     const scopeMap: Record<string, string> = {
       japan_all: t("ranking.scopeJapanAll"),
       japan_region: cfg.region && cfg.region !== "all" ? regionLabel(cfg.region) : t("ranking.scopeJapanRegion"),
-      japan_pref: cfg.prefecture || t("ranking.scopeJapanPref"),
+      japan_pref: cfg.prefecture ? localizePrefectureName(cfg.prefecture) : t("ranking.scopeJapanPref"),
       global: cfg.region && cfg.region !== "all" ? regionLabel(cfg.region) : t("ranking.scopeGlobal"),
       custom: t("ranking.scopeCustom"),
       all: t("ranking.scopeAll"),
@@ -211,10 +212,10 @@
 
   $effect(() => {
     const label = snapshot?.label?.trim();
-    if (label) {
-      appState.windowSubtitle = label;
-    } else if (configSummary) {
+    if (configSummary) {
       appState.windowSubtitle = configSummary;
+    } else if (label) {
+      appState.windowSubtitle = label;
     }
   });
 
@@ -285,6 +286,7 @@
   $effect(() => {
     void filteredPoints;
     void mapLoaded;
+    void i18nState.lang;
     syncMapData();
   });
 
@@ -543,11 +545,11 @@
 
 <div class="rhm-root">
   <div class="rhm-toolbar">
-    <div class="rhm-cond" title={snapshot?.label || configSummary}>
-      {#if snapshot?.label}
+    <div class="rhm-cond" title={configSummary || snapshot?.label}>
+      {#if configSummary}
+        <span class="rhm-badge">{configSummary}</span>
+      {:else if snapshot?.label}
         <span class="rhm-badge">{snapshot.label}</span>
-      {:else if configSummary}
-        <span class="rhm-summary">{configSummary}</span>
       {/if}
     </div>
 
@@ -666,14 +668,6 @@
     color: #7dd3fc;
     font-size: 11px;
     font-weight: 600;
-  }
-
-  .rhm-summary {
-    font-size: 12px;
-    color: #94a3b8;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .rhm-controls {

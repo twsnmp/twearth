@@ -55,6 +55,7 @@ func (f *flexibleFloat) UnmarshalJSON(data []byte) error {
 type jmaVolcanoItem struct {
 	Code   string          `json:"code"`
 	NameJp string          `json:"name_jp"`
+	NameEn string          `json:"name_en"`
 	LatLon []flexibleFloat `json:"latlon"`
 }
 
@@ -95,6 +96,7 @@ func (c *VolcanoClient) FetchVolcanoes(ctx context.Context) ([]VolcanoInfo, erro
 		info := VolcanoInfo{
 			Code:       v.Code,
 			Name:       v.NameJp,
+			NameEn:     strings.TrimSpace(v.NameEn),
 			Latitude:   lat,
 			Longitude:  lon,
 			AlertLevel: 1,

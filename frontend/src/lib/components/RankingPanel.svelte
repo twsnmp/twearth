@@ -19,6 +19,12 @@
     searchCities,
   } from "../stores/appState.svelte";
   import { i18nState, locDisplayName, t } from "../i18n/index.svelte";
+  import {
+    localizeCurrentMunicipality,
+    localizeFactorHighlights,
+    localizeFactorSummary,
+    localizePrefectureName,
+  } from "../i18n/rankingText";
   import { buildRadarGeometry, factorAbbr } from "../rankingRadar";
 
   type SortMode = string;
@@ -42,6 +48,13 @@
     totalGlobalCount: 122,
     totalCustomCount: 0,
     customLocations: [],
+    statsMeta: {
+      updatedAt: "",
+      japanCount: 0,
+      intlCountriesCount: 0,
+      intlVs30Count: 0,
+      sources: {},
+    },
   });
 
   let progress = $state<RankingProgress>({
@@ -576,16 +589,33 @@
     });
   }
 
+  function formatCitySearchResult(r: CitySearchResult): string {
+    if (i18nState.lang === "en") {
+      const name = r.nameEn || r.name;
+      const admin = r.admin1En || r.admin1;
+      const country = r.countryEn || r.country;
+      return `${name}${admin ? ` (${admin})` : ""} — ${country}`;
+    }
+    const name = r.nameJa || r.name;
+    const admin = r.admin1Ja || r.admin1;
+    const country = r.countryJa || r.country;
+    return `${name}${admin ? ` (${admin})` : ""} — ${country}`;
+  }
+
   function explainMunicipalityWithAI(item: RankingResultItem) {
     const m = item.municipality;
+    const locLabel =
+      i18nState.lang === "en"
+        ? `${formatMuniName(m)}, ${formatMuniSub(m)} [${m.latitude.toFixed(3)}, ${m.longitude.toFixed(3)}]`
+        : `${m.prefecture ?? ""} ${m.name} (${m.nameEn}) [${m.latitude.toFixed(3)}, ${m.longitude.toFixed(3)}]`;
     const summaryParts: string[] = [
-      `${m.prefecture ?? ""} ${m.name} (${m.nameEn}) [${m.latitude.toFixed(3)}, ${m.longitude.toFixed(3)}]`,
+      locLabel,
       `Rank #${item.rank} / Total Safety & Livability Score: ${item.totalScore.toFixed(1)}/100`,
     ];
     for (const f of factorList) {
       const fs = item.factorScores?.[f.id];
       if (fs && fs.applicable) {
-        summaryParts.push(`${f.id}: ${fs.score.toFixed(1)} (${fs.summary})`);
+        summaryParts.push(`${f.id}: ${fs.score.toFixed(1)} (${localizeFactorSummary(fs)})`);
       }
     }
     openViewAI({
@@ -600,7 +630,14 @@
   function explainRankingViewWithAI() {
     const top5 = filteredItems
       .slice(0, 5)
-      .map((it, idx) => `#${it.rank > 0 ? it.rank : idx + 1} ${it.municipality.prefecture ?? ""}${it.municipality.name} (${it.totalScore.toFixed(1)})`)
+      .map((it, idx) => {
+        const rankNum = it.rank > 0 ? it.rank : idx + 1;
+        const name =
+          i18nState.lang === "en"
+            ? `${formatMuniName(it.municipality)} (${formatMuniSub(it.municipality)})`
+            : `${it.municipality.prefecture ?? ""}${it.municipality.name}`;
+        return `#${rankNum} ${name} (${it.totalScore.toFixed(1)})`;
+      })
       .join(", ");
     openViewAI({
       view: "ranking",
@@ -635,7 +672,7 @@
       case "japan_region":
         return region !== "all" ? regionLabel(region) : t("ranking.scopeJapanRegion");
       case "japan_pref":
-        return prefecture !== "all" ? prefecture : t("ranking.scopeJapanPref");
+        return prefecture !== "all" ? localizePrefectureName(prefecture, catalog) : t("ranking.scopeJapanPref");
       case "global":
         return region !== "all" ? regionLabel(region) : t("ranking.scopeGlobal");
       case "custom":
@@ -770,6 +807,7 @@
         <label class="field">
           <span>{t("ranking.prefectureLabel")}</span>
           <select bind:value={prefecture}>
+            <option value="all">{t("ranking.allPrefectures")}</option>
             {#each catalog.prefectures ?? [] as pref, idx}
               <option value={pref}>
                 {i18nState.lang === "en" ? (catalog.prefecturesEn?.[idx] ?? pref) : pref}
@@ -819,7 +857,7 @@
             <div class="city-results">
               {#each citySearchResults as r (r.id)}
                 <button class="city-result-btn" type="button" onclick={() => addSearchedMunicipality(r)}>
-                  <span>{r.name} {r.admin1 ? `(${r.admin1})` : ""} — {r.country}</span>
+                  <span>{formatCitySearchResult(r)}</span>
                   <span>+</span>
                 </button>
               {/each}
@@ -922,11 +960,11 @@
         <label class="field">
           <span>{t("ranking.rangeLabel")}</span>
           <select bind:value={rangeKey}>
-            <option value="1y">1y</option>
-            <option value="3y">3y</option>
-            <option value="5y">5y</option>
-            <option value="10y">10y</option>
-            <option value="all">All</option>
+            <option value="1y">{rangeLabel("1y")}</option>
+            <option value="3y">{rangeLabel("3y")}</option>
+            <option value="5y">{rangeLabel("5y")}</option>
+            <option value="10y">{rangeLabel("10y")}</option>
+            <option value="all">{rangeLabel("all")}</option>
           </select>
         </label>
         <label class="field">
@@ -996,17 +1034,20 @@
           <span class="prog-text">
             {t("ranking.progressLabel")}: <strong>{progress.completed}</strong> / {progress.total} ({progressPct}%)
           </span>
-          {#if progress.currentMunicipality}
-            <span class="current-muni" title={progress.currentMunicipality}>
-              {progress.currentMunicipality}
-            </span>
+          {#if progress.currentMunicipality || progress.currentMunicipalityEn}
+            {@const curMuniLabel = localizeCurrentMunicipality(progress)}
+            {#if curMuniLabel}
+              <span class="current-muni" title={curMuniLabel}>
+                {curMuniLabel}
+              </span>
+            {/if}
           {/if}
         </div>
         <div class="status-metrics">
           <span>{t("ranking.computed")}: <strong>{progress.computed + progress.cacheHits}</strong></span>
           <span>{t("ranking.cacheHits")}: <strong>{progress.cacheHits}</strong></span>
           {#if progress.errors > 0}
-            <span class="err-count">Errors: <strong>{progress.errors}</strong></span>
+            <span class="err-count">{t("ranking.errorsLabel")}: <strong>{progress.errors}</strong></span>
           {/if}
         </div>
       </div>
@@ -1026,7 +1067,7 @@
         <label class="inline-field">
           <span>{t("ranking.filterMinScore")}</span>
           <select bind:value={minScore}>
-            <option value={0}>All (0+)</option>
+            <option value={0}>{t("ranking.minScoreAll")}</option>
             <option value={50}>50+</option>
             <option value={60}>60+</option>
             <option value={70}>70+</option>
@@ -1176,16 +1217,16 @@
                   </td>
                   <td>
                     <div class="cell-primary">{item.meanTempC.toFixed(1)} °C</div>
-                    <div class="cell-sub">Snow {item.annualSnowCm.toFixed(0)} cm</div>
+                    <div class="cell-sub">{t("ranking.snowSub", { cm: item.annualSnowCm.toFixed(0) })}</div>
                   </td>
                   <td>
                     <div class="cell-primary">{item.quakeCount}</div>
-                    <div class="cell-sub">Max M{item.quakeMaxMag.toFixed(1)}</div>
+                    <div class="cell-sub">{t("ranking.maxMagSub", { mag: item.quakeMaxMag.toFixed(1) })}</div>
                   </td>
                   <td>
-                    <div class="cell-primary">{item.disasterCount} alerts</div>
+                    <div class="cell-primary">{t("ranking.alertsCount", { count: item.disasterCount })}</div>
                     {#if item.municipality.group === "japan"}
-                      <div class="cell-sub">Lore {item.loreCount}</div>
+                      <div class="cell-sub">{t("ranking.loreSub", { count: item.loreCount })}</div>
                     {/if}
                   </td>
                   <td>
@@ -1330,17 +1371,18 @@
                     {/if}
                   </div>
                   {#if fs.applicable}
+                    {@const localizedHighlights = localizeFactorHighlights(fs)}
                     <div class="f-track wide">
                       <div class="f-fill {scoreClass(fs.score)}" style="width: {Math.min(100, Math.max(2, fs.score))}%"></div>
                     </div>
-                    {#if fs.highlights && fs.highlights.length > 0}
+                    {#if localizedHighlights.length > 0}
                       <ul class="df-list">
-                        {#each fs.highlights as h}
+                        {#each localizedHighlights as h}
                           <li>{h}</li>
                         {/each}
                       </ul>
                     {:else}
-                      <div class="df-summary">{fs.summary}</div>
+                      <div class="df-summary">{localizeFactorSummary(fs)}</div>
                     {/if}
                   {/if}
                 </div>

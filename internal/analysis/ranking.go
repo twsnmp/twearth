@@ -48,18 +48,19 @@ type RankingConfig struct {
 
 // RankingProgress reports live status of the municipality ranking analysis worker.
 type RankingProgress struct {
-	Status              string        `json:"status"` // "idle" | "running" | "paused" | "completed" | "error"
-	Config              RankingConfig `json:"config"`
-	Total               int           `json:"total"`
-	Completed           int           `json:"completed"`
-	CacheHits           int           `json:"cacheHits"`
-	Computed            int           `json:"computed"`
-	Skipped             int           `json:"skipped"`
-	Errors              int           `json:"errors"`
-	CurrentMunicipality string        `json:"currentMunicipality,omitempty"`
-	LastError           string        `json:"lastError,omitempty"`
-	StartedAt           *time.Time    `json:"startedAt,omitempty"`
-	UpdatedAt           time.Time     `json:"updatedAt"`
+	Status                string        `json:"status"` // "idle" | "running" | "paused" | "completed" | "error"
+	Config                RankingConfig `json:"config"`
+	Total                 int           `json:"total"`
+	Completed             int           `json:"completed"`
+	CacheHits             int           `json:"cacheHits"`
+	Computed              int           `json:"computed"`
+	Skipped               int           `json:"skipped"`
+	Errors                int           `json:"errors"`
+	CurrentMunicipality   string        `json:"currentMunicipality,omitempty"`
+	CurrentMunicipalityEn string        `json:"currentMunicipalityEn,omitempty"`
+	LastError             string        `json:"lastError,omitempty"`
+	StartedAt             *time.Time    `json:"startedAt,omitempty"`
+	UpdatedAt             time.Time     `json:"updatedAt"`
 }
 
 // RankingResultItem represents a scored and ranked municipality entry with per-factor breakdowns.
@@ -414,6 +415,9 @@ func (m *RankingManager) ListResults() ([]RankingResultItem, error) {
 		if err := json.Unmarshal(e.PayloadJSON, &item); err != nil {
 			continue
 		}
+		if bm, ok := store.GetBuiltinMunicipality(item.Municipality.ID); ok {
+			item.Municipality = bm
+		}
 		out = append(out, item)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -514,6 +518,7 @@ func (m *RankingManager) runWorker(
 			m.progress.Status = "paused"
 			m.progress.Completed = i
 			m.progress.CurrentMunicipality = ""
+			m.progress.CurrentMunicipalityEn = ""
 			m.progress.UpdatedAt = time.Now().UTC()
 			m.persistStateLocked()
 			prog := m.progress
@@ -526,6 +531,13 @@ func (m *RankingManager) runWorker(
 		muniLabel := muni.Name
 		if muni.Prefecture != "" && muni.Prefecture != muni.Name {
 			muniLabel = muni.Prefecture + " " + muni.Name
+		}
+		muniLabelEn := muni.NameEn
+		if muniLabelEn == "" {
+			muniLabelEn = muni.Name
+		}
+		if muni.PrefectureEn != "" && muni.PrefectureEn != muniLabelEn {
+			muniLabelEn = muniLabelEn + ", " + muni.PrefectureEn
 		}
 
 		// Optional background climate fetch from Open-Meteo if enabled and not yet cached
@@ -584,6 +596,7 @@ func (m *RankingManager) runWorker(
 			m.progress.Computed++
 		}
 		m.progress.CurrentMunicipality = muniLabel
+		m.progress.CurrentMunicipalityEn = muniLabelEn
 		m.progress.UpdatedAt = time.Now().UTC()
 		if (i+1)%100 == 0 || cfg.FetchMissingClimate {
 			m.persistStateLocked()
@@ -603,6 +616,7 @@ func (m *RankingManager) runWorker(
 	m.progress.Status = "completed"
 	m.progress.Completed = len(targets)
 	m.progress.CurrentMunicipality = ""
+	m.progress.CurrentMunicipalityEn = ""
 	m.progress.UpdatedAt = time.Now().UTC()
 	m.persistStateLocked()
 	prog := m.progress
@@ -901,38 +915,38 @@ func (m *RankingManager) emitProgress(prog RankingProgress) {
 // Built-in representative major active volcanoes in Japan & world as fallback when live volcano feed has not yet completed.
 func defaultJapanVolcanoes() []collector.VolcanoInfo {
 	return []collector.VolcanoInfo{
-		{Code: "101", Name: "知床硫黄山", Latitude: 44.133, Longitude: 145.161, AlertLevel: 1},
-		{Code: "105", Name: "雌阿寒岳", Latitude: 43.386, Longitude: 144.013, AlertLevel: 1},
-		{Code: "108", Name: "十勝岳", Latitude: 43.418, Longitude: 142.686, AlertLevel: 1},
-		{Code: "110", Name: "樽前山", Latitude: 42.690, Longitude: 141.376, AlertLevel: 1},
-		{Code: "112", Name: "有珠山", Latitude: 42.544, Longitude: 140.839, AlertLevel: 1},
-		{Code: "113", Name: "北海道駒ヶ岳", Latitude: 42.063, Longitude: 140.677, AlertLevel: 1},
-		{Code: "202", Name: "岩木山", Latitude: 40.656, Longitude: 140.303, AlertLevel: 1},
-		{Code: "205", Name: "岩手山", Latitude: 39.853, Longitude: 141.001, AlertLevel: 2},
-		{Code: "207", Name: "鳥海山", Latitude: 39.099, Longitude: 140.049, AlertLevel: 1},
-		{Code: "212", Name: "蔵王山", Latitude: 38.144, Longitude: 140.440, AlertLevel: 1},
-		{Code: "214", Name: "吾妻山", Latitude: 37.735, Longitude: 140.244, AlertLevel: 1},
-		{Code: "215", Name: "安達太良山", Latitude: 37.621, Longitude: 140.281, AlertLevel: 1},
-		{Code: "216", Name: "磐梯山", Latitude: 37.601, Longitude: 140.072, AlertLevel: 1},
-		{Code: "301", Name: "那須岳", Latitude: 37.125, Longitude: 139.963, AlertLevel: 1},
-		{Code: "305", Name: "草津白根山", Latitude: 36.618, Longitude: 138.528, AlertLevel: 1},
-		{Code: "306", Name: "浅間山", Latitude: 36.406, Longitude: 138.523, AlertLevel: 2},
-		{Code: "307", Name: "新潟焼山", Latitude: 36.921, Longitude: 138.036, AlertLevel: 1},
-		{Code: "311", Name: "焼岳", Latitude: 36.227, Longitude: 137.587, AlertLevel: 1},
-		{Code: "312", Name: "御嶽山", Latitude: 35.893, Longitude: 137.480, AlertLevel: 1},
-		{Code: "313", Name: "白山", Latitude: 36.155, Longitude: 136.771, AlertLevel: 1},
-		{Code: "314", Name: "富士山", Latitude: 35.361, Longitude: 138.727, AlertLevel: 1},
-		{Code: "315", Name: "箱根山", Latitude: 35.233, Longitude: 139.021, AlertLevel: 1},
-		{Code: "317", Name: "伊豆大島", Latitude: 34.725, Longitude: 139.394, AlertLevel: 1},
-		{Code: "320", Name: "三宅島", Latitude: 34.094, Longitude: 139.526, AlertLevel: 1},
-		{Code: "502", Name: "鶴見岳・伽藍岳", Latitude: 33.287, Longitude: 131.432, AlertLevel: 1},
-		{Code: "503", Name: "九重山", Latitude: 33.086, Longitude: 131.249, AlertLevel: 1},
-		{Code: "504", Name: "阿蘇山", Latitude: 32.884, Longitude: 131.104, AlertLevel: 1},
-		{Code: "505", Name: "雲仙岳", Latitude: 32.761, Longitude: 130.299, AlertLevel: 1},
-		{Code: "506", Name: "霧島山", Latitude: 31.934, Longitude: 130.862, AlertLevel: 2},
-		{Code: "507", Name: "桜島", Latitude: 31.585, Longitude: 130.657, AlertLevel: 3},
-		{Code: "509", Name: "薩摩硫黄島", Latitude: 30.793, Longitude: 130.305, AlertLevel: 2},
-		{Code: "510", Name: "口永良部島", Latitude: 30.443, Longitude: 130.217, AlertLevel: 2},
-		{Code: "511", Name: "諏訪之瀬島", Latitude: 29.638, Longitude: 129.714, AlertLevel: 2},
+		{Code: "101", Name: "知床硫黄山", NameEn: "Shiretoko-Iozan", Latitude: 44.133, Longitude: 145.161, AlertLevel: 1},
+		{Code: "105", Name: "雌阿寒岳", NameEn: "Meakandake", Latitude: 43.386, Longitude: 144.013, AlertLevel: 1},
+		{Code: "108", Name: "十勝岳", NameEn: "Tokachidake", Latitude: 43.418, Longitude: 142.686, AlertLevel: 1},
+		{Code: "110", Name: "樽前山", NameEn: "Tarumaesan", Latitude: 42.690, Longitude: 141.376, AlertLevel: 1},
+		{Code: "112", Name: "有珠山", NameEn: "Usuzan", Latitude: 42.544, Longitude: 140.839, AlertLevel: 1},
+		{Code: "113", Name: "北海道駒ヶ岳", NameEn: "Hokkaido-Komagatake", Latitude: 42.063, Longitude: 140.677, AlertLevel: 1},
+		{Code: "202", Name: "岩木山", NameEn: "Iwakisan", Latitude: 40.656, Longitude: 140.303, AlertLevel: 1},
+		{Code: "205", Name: "岩手山", NameEn: "Iwatesan", Latitude: 39.853, Longitude: 141.001, AlertLevel: 2},
+		{Code: "207", Name: "鳥海山", NameEn: "Chokaisan", Latitude: 39.099, Longitude: 140.049, AlertLevel: 1},
+		{Code: "212", Name: "蔵王山", NameEn: "Zaozan", Latitude: 38.144, Longitude: 140.440, AlertLevel: 1},
+		{Code: "214", Name: "吾妻山", NameEn: "Azumayama", Latitude: 37.735, Longitude: 140.244, AlertLevel: 1},
+		{Code: "215", Name: "安達太良山", NameEn: "Adatarayama", Latitude: 37.621, Longitude: 140.281, AlertLevel: 1},
+		{Code: "216", Name: "磐梯山", NameEn: "Bandaisan", Latitude: 37.601, Longitude: 140.072, AlertLevel: 1},
+		{Code: "301", Name: "那須岳", NameEn: "Nasudake", Latitude: 37.125, Longitude: 139.963, AlertLevel: 1},
+		{Code: "305", Name: "草津白根山", NameEn: "Kusatsu-Shiranesan", Latitude: 36.618, Longitude: 138.528, AlertLevel: 1},
+		{Code: "306", Name: "浅間山", NameEn: "Asamayama", Latitude: 36.406, Longitude: 138.523, AlertLevel: 2},
+		{Code: "307", Name: "新潟焼山", NameEn: "Niigata-Yakeyama", Latitude: 36.921, Longitude: 138.036, AlertLevel: 1},
+		{Code: "311", Name: "焼岳", NameEn: "Yakedake", Latitude: 36.227, Longitude: 137.587, AlertLevel: 1},
+		{Code: "312", Name: "御嶽山", NameEn: "Ontakesan", Latitude: 35.893, Longitude: 137.480, AlertLevel: 1},
+		{Code: "313", Name: "白山", NameEn: "Hakusan", Latitude: 36.155, Longitude: 136.771, AlertLevel: 1},
+		{Code: "314", Name: "富士山", NameEn: "Fujisan", Latitude: 35.361, Longitude: 138.727, AlertLevel: 1},
+		{Code: "315", Name: "箱根山", NameEn: "Hakoneyama", Latitude: 35.233, Longitude: 139.021, AlertLevel: 1},
+		{Code: "317", Name: "伊豆大島", NameEn: "Izu-Oshima", Latitude: 34.725, Longitude: 139.394, AlertLevel: 1},
+		{Code: "320", Name: "三宅島", NameEn: "Miyakejima", Latitude: 34.094, Longitude: 139.526, AlertLevel: 1},
+		{Code: "502", Name: "鶴見岳・伽藍岳", NameEn: "Tsurumidake and Garandake", Latitude: 33.287, Longitude: 131.432, AlertLevel: 1},
+		{Code: "503", Name: "九重山", NameEn: "Kujusan", Latitude: 33.086, Longitude: 131.249, AlertLevel: 1},
+		{Code: "504", Name: "阿蘇山", NameEn: "Asosan", Latitude: 32.884, Longitude: 131.104, AlertLevel: 1},
+		{Code: "505", Name: "雲仙岳", NameEn: "Unzendake", Latitude: 32.761, Longitude: 130.299, AlertLevel: 1},
+		{Code: "506", Name: "霧島山", NameEn: "Kirishimayama", Latitude: 31.934, Longitude: 130.862, AlertLevel: 2},
+		{Code: "507", Name: "桜島", NameEn: "Sakurajima", Latitude: 31.585, Longitude: 130.657, AlertLevel: 3},
+		{Code: "509", Name: "薩摩硫黄島", NameEn: "Satsuma-Iojima", Latitude: 30.793, Longitude: 130.305, AlertLevel: 2},
+		{Code: "510", Name: "口永良部島", NameEn: "Kuchinoerabujima", Latitude: 30.443, Longitude: 130.217, AlertLevel: 2},
+		{Code: "511", Name: "諏訪之瀬島", NameEn: "Suwanosejima", Latitude: 29.638, Longitude: 129.714, AlertLevel: 2},
 	}
 }

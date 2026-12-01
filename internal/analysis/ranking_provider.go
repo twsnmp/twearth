@@ -23,12 +23,14 @@ type RankingFactorDescriptor struct {
 
 // RankingFactorScore holds the evaluated 0..100 score and human-readable summary metrics for one factor.
 type RankingFactorScore struct {
-	FactorID   string             `json:"factorId"`
-	Score      float64            `json:"score"`      // 0..100 (100 = safest / most comfortable)
-	Applicable bool               `json:"applicable"` // false if factor doesn't apply (e.g. Japan-only lore for global city)
-	Summary    string             `json:"summary"`
-	Metrics    map[string]float64 `json:"metrics,omitempty"`
-	Highlights []string           `json:"highlights,omitempty"`
+	FactorID     string             `json:"factorId"`
+	Score        float64            `json:"score"`      // 0..100 (100 = safest / most comfortable)
+	Applicable   bool               `json:"applicable"` // false if factor doesn't apply (e.g. Japan-only lore for global city)
+	Summary      string             `json:"summary"`
+	SummaryEn    string             `json:"summaryEn,omitempty"`
+	Metrics      map[string]float64 `json:"metrics,omitempty"`
+	Highlights   []string           `json:"highlights,omitempty"`
+	HighlightsEn []string           `json:"highlightsEn,omitempty"`
 }
 
 // JSHISFetcher retrieves on-demand J-SHIS ground/seismic hazard data for custom Japanese coordinates.
@@ -233,7 +235,8 @@ func (climateFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Munici
 			FactorID:   "climate",
 			Score:      70,
 			Applicable: true,
-			Summary:    "No climate data",
+			Summary:    "気候データなし",
+			SummaryEn:  "No climate data",
 		}
 	}
 
@@ -269,20 +272,26 @@ func (climateFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Munici
 	score := clampScore(100.0 - tempPenalty - heatPenalty - coldPenalty - snowPenalty - rainPenalty)
 
 	var highlights []string
+	var highlightsEn []string
 	highlights = append(highlights, fmt.Sprintf("平均気温 %.1f°C (最高 %.1f°C / 最低 %.1f°C)", stats.MeanTempC, stats.MaxTempC, stats.MinTempC))
+	highlightsEn = append(highlightsEn, fmt.Sprintf("Mean temp %.1f°C (Max %.1f°C / Min %.1f°C)", stats.MeanTempC, stats.MaxTempC, stats.MinTempC))
 	if stats.ExtremeHot35 > 0 || stats.HotDays30 > 0 {
 		highlights = append(highlights, fmt.Sprintf("猛暑日 %d日/年・真夏日 %d日/年", stats.ExtremeHot35, stats.HotDays30))
+		highlightsEn = append(highlightsEn, fmt.Sprintf("Extreme hot (≥35°C) %dd/yr · Hot (≥30°C) %dd/yr", stats.ExtremeHot35, stats.HotDays30))
 	}
 	if stats.FreezingDays0 > 0 || stats.AnnualSnowCm > 0 {
 		highlights = append(highlights, fmt.Sprintf("冬日 %d日/年・年間降雪 %.0fcm", stats.FreezingDays0, stats.AnnualSnowCm))
+		highlightsEn = append(highlightsEn, fmt.Sprintf("Freezing (<0°C) %dd/yr · Annual snow %.0fcm", stats.FreezingDays0, stats.AnnualSnowCm))
 	}
 	highlights = append(highlights, fmt.Sprintf("年間降水 %.0fmm (大雨日 %d日/年)", stats.AnnualPrecipMm, stats.HeavyRainDays))
+	highlightsEn = append(highlightsEn, fmt.Sprintf("Annual precip %.0fmm (Heavy rain %dd/yr)", stats.AnnualPrecipMm, stats.HeavyRainDays))
 
 	return RankingFactorScore{
 		FactorID:   "climate",
 		Score:      score,
 		Applicable: true,
 		Summary:    fmt.Sprintf("%.1f°C / 降雪%.0fcm / 大雨%d日", stats.MeanTempC, stats.AnnualSnowCm, stats.HeavyRainDays),
+		SummaryEn:  fmt.Sprintf("%.1f°C / Snow %.0fcm / Heavy rain %dd", stats.MeanTempC, stats.AnnualSnowCm, stats.HeavyRainDays),
 		Metrics: map[string]float64{
 			"meanTempC":      stats.MeanTempC,
 			"maxTempC":       stats.MaxTempC,
@@ -294,7 +303,8 @@ func (climateFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Munici
 			"heavyRainDays":  float64(stats.HeavyRainDays),
 			"annualSnowCm":   stats.AnnualSnowCm,
 		},
-		Highlights: highlights,
+		Highlights:   highlights,
+		HighlightsEn: highlightsEn,
 	}
 }
 
@@ -439,6 +449,7 @@ func (quakeFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Municipa
 	var maxMag float64
 	var hazardIndex float64
 	var largestTitle string
+	var largestTitleEn string
 
 	cells := ctx.candidateCells(muni.Latitude, muni.Longitude, radiusKm)
 	for _, cell := range cells {
@@ -459,6 +470,12 @@ func (quakeFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Municipa
 			if q.Magnitude > maxMag {
 				maxMag = q.Magnitude
 				largestTitle = fmt.Sprintf("M%.1f %s (%.0fkm)", q.Magnitude, q.Hypocenter, d)
+				hypoEn := localizeHypocenterEn(q.Hypocenter)
+				if hypoEn != "" {
+					largestTitleEn = fmt.Sprintf("M%.1f %s (%.0fkm)", q.Magnitude, hypoEn, d)
+				} else {
+					largestTitleEn = fmt.Sprintf("M%.1f (%.0fkm)", q.Magnitude, d)
+				}
 			}
 			// Distance-attenuated seismic impact index
 			magWeight := math.Pow(2.2, math.Max(0, q.Magnitude-3.5))
@@ -481,11 +498,15 @@ func (quakeFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Municipa
 	score := clampScore(100.0 - freqPenalty - magPenalty - majorPenalty)
 
 	var highlights []string
+	var highlightsEn []string
 	highlights = append(highlights, fmt.Sprintf("半径%.0fkm圏内の地震: %d回 (M5以上 %d回 / M6以上 %d回)", radiusKm, count, countM5, countM6))
+	highlightsEn = append(highlightsEn, fmt.Sprintf("Quakes within %.0fkm: %d (M5+ %d / M6+ %d)", radiusKm, count, countM5, countM6))
 	if maxMag > 0 {
 		highlights = append(highlights, fmt.Sprintf("最大規模: %s", largestTitle))
+		highlightsEn = append(highlightsEn, fmt.Sprintf("Largest event: %s", largestTitleEn))
 	} else {
 		highlights = append(highlights, "集計期間内に近傍の主要地震なし")
+		highlightsEn = append(highlightsEn, "No notable earthquakes within radius in period")
 	}
 
 	return RankingFactorScore{
@@ -493,6 +514,7 @@ func (quakeFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Municipa
 		Score:      score,
 		Applicable: true,
 		Summary:    fmt.Sprintf("%d回 / 最大M%.1f", count, maxMag),
+		SummaryEn:  fmt.Sprintf("%d quakes / Max M%.1f", count, maxMag),
 		Metrics: map[string]float64{
 			"quakeCount":    float64(count),
 			"quakeCountM5":  float64(countM5),
@@ -501,7 +523,8 @@ func (quakeFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Municipa
 			"annualCount":   math.Round(annualCount*10) / 10,
 			"seismicHazard": math.Round(annualHazard*10) / 10,
 		},
-		Highlights: highlights,
+		Highlights:   highlights,
+		HighlightsEn: highlightsEn,
 	}
 }
 
@@ -561,14 +584,18 @@ func (disasterFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Munic
 	score := clampScore(100.0 - math.Min(90.0, penalty))
 
 	var highlights []string
+	var highlightsEn []string
 	highlights = append(highlights, fmt.Sprintf("半径%.0fkm圏内の災害・警報履歴: %d件 (緊急 %d件 / 警戒 %d件)", radiusKm, totalCount, criticalCount, warningCount))
+	highlightsEn = append(highlightsEn, fmt.Sprintf("Disasters & alerts within %.0fkm: %d (Critical %d / Warning %d)", radiusKm, totalCount, criticalCount, warningCount))
 	if len(byCat) > 0 {
 		var parts []string
 		for k, v := range byCat {
 			parts = append(parts, fmt.Sprintf("%s:%d", k, v))
 		}
 		sort.Strings(parts)
-		highlights = append(highlights, "内訳: "+strings.Join(parts, ", "))
+		joined := strings.Join(parts, ", ")
+		highlights = append(highlights, "内訳: "+joined)
+		highlightsEn = append(highlightsEn, "Breakdown: "+joined)
 	}
 
 	return RankingFactorScore{
@@ -576,13 +603,15 @@ func (disasterFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Munic
 		Score:      score,
 		Applicable: true,
 		Summary:    fmt.Sprintf("災害・警報 %d件 (緊急%d)", totalCount, criticalCount),
+		SummaryEn:  fmt.Sprintf("%d alerts (Critical %d)", totalCount, criticalCount),
 		Metrics: map[string]float64{
 			"disasterCount": float64(totalCount),
 			"criticalCount": float64(criticalCount),
 			"warningCount":  float64(warningCount),
 			"riverAlerts":   float64(riverRiskCount),
 		},
-		Highlights: highlights,
+		Highlights:   highlights,
+		HighlightsEn: highlightsEn,
 	}
 }
 
@@ -608,6 +637,7 @@ func (loreFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Municipal
 			Score:      100,
 			Applicable: false,
 			Summary:    "N/A (国際比較時は除外)",
+			SummaryEn:  "N/A (Excluded in international baseline)",
 		}
 	}
 
@@ -618,6 +648,7 @@ func (loreFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Municipal
 
 	var count, tsunamiCount, floodCount, landslideCount int
 	var nearestName string
+	var nearestNameEn string
 	nearestDist := math.MaxFloat64
 
 	cells := ctx.candidateCells(muni.Latitude, muni.Longitude, radiusKm)
@@ -640,6 +671,12 @@ func (loreFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Municipal
 			if d < nearestDist {
 				nearestDist = d
 				nearestName = fmt.Sprintf("%s (%s, %.1fkm)", l.Name, l.DisasterKind, d)
+				kindEn := localizeDisasterKindEn(l.Category, l.DisasterKind)
+				if l.Year > 0 {
+					nearestNameEn = fmt.Sprintf("%d %s monument (%.1fkm)", l.Year, kindEn, d)
+				} else {
+					nearestNameEn = fmt.Sprintf("%s monument (%.1fkm)", kindEn, d)
+				}
 			}
 		}
 	}
@@ -652,9 +689,12 @@ func (loreFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Municipal
 	score := clampScore(100.0 - math.Min(85.0, penalty))
 
 	var highlights []string
+	var highlightsEn []string
 	highlights = append(highlights, fmt.Sprintf("半径%.0fkm圏内の自然災害伝承碑: %d基 (津波:%d / 水害:%d / 土砂:%d)", radiusKm, count, tsunamiCount, floodCount, landslideCount))
+	highlightsEn = append(highlightsEn, fmt.Sprintf("Disaster monuments within %.0fkm: %d (Tsunami:%d / Flood:%d / Landslide:%d)", radiusKm, count, tsunamiCount, floodCount, landslideCount))
 	if nearestName != "" {
 		highlights = append(highlights, "最寄り伝承碑: "+nearestName)
+		highlightsEn = append(highlightsEn, "Nearest monument: "+nearestNameEn)
 	}
 
 	return RankingFactorScore{
@@ -662,13 +702,15 @@ func (loreFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Municipal
 		Score:      score,
 		Applicable: true,
 		Summary:    fmt.Sprintf("伝承碑 %d基", count),
+		SummaryEn:  fmt.Sprintf("%d monuments", count),
 		Metrics: map[string]float64{
-			"loreCount":      float64(count),
-			"tsunamiLore":    float64(tsunamiCount),
-			"floodLore":      float64(floodCount),
-			"landslideLore":  float64(landslideCount),
+			"loreCount":     float64(count),
+			"tsunamiLore":   float64(tsunamiCount),
+			"floodLore":     float64(floodCount),
+			"landslideLore": float64(landslideCount),
 		},
-		Highlights: highlights,
+		Highlights:   highlights,
+		HighlightsEn: highlightsEn,
 	}
 }
 
@@ -693,6 +735,7 @@ func (volcanoFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Munici
 			Score:      95,
 			Applicable: true,
 			Summary:    "活火山データなし",
+			SummaryEn:  "No active volcano data",
 		}
 	}
 
@@ -723,10 +766,14 @@ func (volcanoFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Munici
 	}
 
 	score := clampScore(100.0 - math.Min(95.0, penalty))
+	volNameEn := localizeVolcanoNameEn(nearestVol)
 
 	var highlights []string
+	var highlightsEn []string
 	if nearestDist < 5000 {
-		highlights = append(highlights, fmt.Sprintf("最寄り活火山: %s (約%.0fkm, 警戒レベル%d)", nearestVol.Name, nearestDist, max(1, nearestVol.AlertLevel)))
+		lvl := max(1, nearestVol.AlertLevel)
+		highlights = append(highlights, fmt.Sprintf("最寄り活火山: %s (約%.0fkm, 警戒レベル%d)", nearestVol.Name, nearestDist, lvl))
+		highlightsEn = append(highlightsEn, fmt.Sprintf("Nearest active volcano: %s (~%.0fkm, Alert Level %d)", volNameEn, nearestDist, lvl))
 	}
 
 	return RankingFactorScore{
@@ -734,11 +781,353 @@ func (volcanoFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.Munici
 		Score:      score,
 		Applicable: true,
 		Summary:    fmt.Sprintf("最寄り %.0fkm (%s)", nearestDist, nearestVol.Name),
+		SummaryEn:  fmt.Sprintf("Nearest %.0fkm (%s)", nearestDist, volNameEn),
 		Metrics: map[string]float64{
 			"nearestVolcanoKm":    math.Round(nearestDist*10) / 10,
 			"nearestVolcanoLevel": float64(max(1, nearestVol.AlertLevel)),
 			"volcanoesWithin50Km": float64(within50km),
 		},
-		Highlights: highlights,
+		Highlights:   highlights,
+		HighlightsEn: highlightsEn,
 	}
+}
+
+var jpHypocenterTokens = [][2]string{
+	{"北海道", "Hokkaido"},
+	{"青森県", "Aomori"},
+	{"岩手県", "Iwate"},
+	{"宮城県", "Miyagi"},
+	{"秋田県", "Akita"},
+	{"山形県", "Yamagata"},
+	{"福島県", "Fukushima"},
+	{"茨城県", "Ibaraki"},
+	{"栃木県", "Tochigi"},
+	{"群馬県", "Gunma"},
+	{"埼玉県", "Saitama"},
+	{"千葉県", "Chiba"},
+	{"東京都", "Tokyo"},
+	{"神奈川県", "Kanagawa"},
+	{"新潟県", "Niigata"},
+	{"富山県", "Toyama"},
+	{"石川県", "Ishikawa"},
+	{"福井県", "Fukui"},
+	{"山梨県", "Yamanashi"},
+	{"長野県", "Nagano"},
+	{"岐阜県", "Gifu"},
+	{"静岡県", "Shizuoka"},
+	{"愛知県", "Aichi"},
+	{"三重県", "Mie"},
+	{"滋賀県", "Shiga"},
+	{"京都府", "Kyoto"},
+	{"大阪府", "Osaka"},
+	{"兵庫県", "Hyogo"},
+	{"奈良県", "Nara"},
+	{"和歌山県", "Wakayama"},
+	{"鳥取県", "Tottori"},
+	{"島根県", "Shimane"},
+	{"岡山県", "Okayama"},
+	{"広島県", "Hiroshima"},
+	{"山口県", "Yamaguchi"},
+	{"徳島県", "Tokushima"},
+	{"香川県", "Kagawa"},
+	{"愛媛県", "Ehime"},
+	{"高知県", "Kochi"},
+	{"福岡県", "Fukuoka"},
+	{"佐賀県", "Saga"},
+	{"長崎県", "Nagasaki"},
+	{"熊本県", "Kumamoto"},
+	{"大分県", "Oita"},
+	{"宮崎県", "Miyazaki"},
+	{"鹿児島県", "Kagoshima"},
+	{"沖縄本島", "Okinawa Main Island"},
+	{"沖縄県", "Okinawa"},
+	{"沖縄", "Okinawa"},
+	{"トカラ列島", "Tokara Islands"},
+	{"小笠原諸島", "Ogasawara Islands"},
+	{"伊豆諸島", "Izu Islands"},
+	{"千島列島", "Kuril Islands"},
+	{"能登半島", "Noto Peninsula"},
+	{"紀伊水道", "Kii Channel"},
+	{"豊後水道", "Bungo Channel"},
+	{"日向灘", "Hyuga-nada Sea"},
+	{"伊予灘", "Iyo-nada Sea"},
+	{"安芸灘", "Aki-nada Sea"},
+	{"周防灘", "Suo-nada Sea"},
+	{"播磨灘", "Harima-nada Sea"},
+	{"瀬戸内海", "Seto Inland Sea"},
+	{"相模湾", "Sagami Bay"},
+	{"東京湾", "Tokyo Bay"},
+	{"駿河湾", "Suruga Bay"},
+	{"伊勢湾", "Ise Bay"},
+	{"三河湾", "Mikawa Bay"},
+	{"若狭湾", "Wakasa Bay"},
+	{"富山湾", "Toyama Bay"},
+	{"陸奥湾", "Mutsu Bay"},
+	{"仙台湾", "Sendai Bay"},
+	{"大阪湾", "Osaka Bay"},
+	{"土佐湾", "Tosa Bay"},
+	{"有明海", "Ariake Sea"},
+	{"橘湾", "Tachibana Bay"},
+	{"鹿児島湾", "Kagoshima Bay"},
+	{"日本海", "Sea of Japan"},
+	{"東シナ海", "East China Sea"},
+	{"オホーツク海", "Sea of Okhotsk"},
+	{"天草・芦北", "Amakusa-Ashikita"},
+	{"会津", "Aizu"},
+	{"中通り", "Nakadori"},
+	{"浜通り", "Hamadori"},
+	{"津軽", "Tsugaru"},
+	{"下北", "Shimokita"},
+	{"三八上北", "Sanhachi-Kamikita"},
+	{"渡島", "Oshima"},
+	{"檜山", "Hiyama"},
+	{"後志", "Shiribeshi"},
+	{"空知", "Sorachi"},
+	{"石狩", "Ishikari"},
+	{"上川", "Kamikawa"},
+	{"留萌", "Rumoi"},
+	{"宗谷", "Soya"},
+	{"網走", "Abashiri"},
+	{"日高", "Hidaka"},
+	{"十勝", "Tokachi"},
+	{"根室", "Nemuro"},
+	{"釧路", "Kushiro"},
+	{"浦河", "Urakawa"},
+	{"胆振", "Iburi"},
+	{"三陸", "Sanriku"},
+	{"牡鹿", "Oshika"},
+	{"佐渡", "Sado"},
+	{"能登", "Noto"},
+	{"加賀", "Kaga"},
+	{"越前", "Echizen"},
+	{"嶺北", "Reihoku"},
+	{"嶺南", "Reinan"},
+	{"美濃", "Mino"},
+	{"飛騨", "Hida"},
+	{"伊豆大島", "Izu-Oshima"},
+	{"新島・神津島", "Niijima-Kozushima"},
+	{"三宅島", "Miyakejima"},
+	{"八丈島", "Hachijojima"},
+	{"父島", "Chichijima"},
+	{"母島", "Hahajima"},
+	{"硫黄島", "Ioto"},
+	{"鳥島", "Torishima"},
+	{"房総", "Boso"},
+	{"伊豆", "Izu"},
+	{"東海道", "Tokaido"},
+	{"南海", "Nankai"},
+	{"丹波", "Tamba"},
+	{"但馬", "Tajima"},
+	{"播磨", "Harima"},
+	{"淡路島", "Awaji Island"},
+	{"紀伊", "Kii"},
+	{"隠岐", "Oki"},
+	{"壱岐", "Iki"},
+	{"対馬", "Tsushima"},
+	{"五島列島", "Goto Islands"},
+	{"島原半島", "Shimabara Peninsula"},
+	{"薩摩", "Satsuma"},
+	{"大隅", "Osumi"},
+	{"種子島", "Tanegashima"},
+	{"屋久島", "Yakushima"},
+	{"奄美大島", "Amami-Oshima"},
+	{"宮古島", "Miyakojima"},
+	{"石垣島", "Ishigakijima"},
+	{"西表島", "Iriomotejima"},
+	{"与那国島", "Yonagunijima"},
+	{"南大東島", "Minamidaitojima"},
+	{"久米島", "Kumejima"},
+	{"筑後", "Chikugo"},
+	{"筑前", "Chikuzen"},
+	{"豊前", "Buzen"},
+	{"豊後", "Bungo"},
+	{"肥前", "Hizen"},
+	{"肥後", "Higo"},
+	{"日向", "Hyuga"},
+	{"中越", "Chuetsu"},
+	{"上越", "Joetsu"},
+	{"下越", "Kaetsu"},
+	{"北西部", "NW"},
+	{"北東部", "NE"},
+	{"南西部", "SW"},
+	{"南東部", "SE"},
+	{"中西部", "Central-West"},
+	{"中東部", "Central-East"},
+	{"北部", "North"},
+	{"南部", "South"},
+	{"東部", "East"},
+	{"西部", "West"},
+	{"中部", "Central"},
+	{"北方", "Northern"},
+	{"南方", "Southern"},
+	{"東方", "Eastern"},
+	{"西方", "Western"},
+	{"北西沖", "NW Offshore"},
+	{"北東沖", "NE Offshore"},
+	{"南西沖", "SW Offshore"},
+	{"南東沖", "SE Offshore"},
+	{"近海", "Near Sea"},
+	{"遠方沖", "Far Offshore"},
+	{"付近", "Area"},
+	{"半島", "Peninsula"},
+	{"諸島", "Islands"},
+	{"列島", "Islands"},
+	{"地方", "Region"},
+	{"沿岸", "Coast"},
+	{"沖", "Offshore"},
+	{"湾", "Bay"},
+	{"灘", "Sea"},
+	{"海峡", "Strait"},
+	{"水道", "Channel"},
+	{"周辺", "Area"},
+	{"・", "-"},
+}
+
+func localizeHypocenterEn(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	out := raw
+	for _, kv := range jpHypocenterTokens {
+		if strings.Contains(out, kv[0]) {
+			out = strings.ReplaceAll(out, kv[0], " "+kv[1]+" ")
+		}
+	}
+	// Strip any residual CJK characters so English highlights never leak Japanese text.
+	var b strings.Builder
+	for _, r := range out {
+		if (r >= 0x3000 && r <= 0x9fff) || (r >= 0xff00 && r <= 0xffef) {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	cleaned := strings.Join(strings.Fields(b.String()), " ")
+	return strings.Trim(cleaned, "- ")
+}
+
+func localizeDisasterKindEn(category, kind string) string {
+	switch category {
+	case "tsunami":
+		return "Tsunami"
+	case "flood":
+		if strings.Contains(kind, "高潮") {
+			return "Storm surge"
+		}
+		return "Flood"
+	case "landslide":
+		return "Landslide"
+	case "volcano":
+		return "Volcanic eruption"
+	case "quake", "earthquake":
+		return "Earthquake"
+	}
+	switch {
+	case strings.Contains(kind, "津波"):
+		return "Tsunami"
+	case strings.Contains(kind, "高潮"):
+		return "Storm surge"
+	case strings.Contains(kind, "洪水"), strings.Contains(kind, "水害"), strings.Contains(kind, "豪雨"):
+		return "Flood"
+	case strings.Contains(kind, "土砂"), strings.Contains(kind, "山津波"), strings.Contains(kind, "地すべり"):
+		return "Landslide"
+	case strings.Contains(kind, "噴火"), strings.Contains(kind, "火山"):
+		return "Volcanic eruption"
+	case strings.Contains(kind, "地震"):
+		return "Earthquake"
+	default:
+		return "Natural disaster"
+	}
+}
+
+var volcanoFallbackEn = map[string]string{
+	"知床硫黄山":    "Shiretoko-Iozan",
+	"羅臼岳":      "Rausudake",
+	"天頂山":      "Tenchozan",
+	"摩周":       "Mashu",
+	"アトサヌプリ":   "Atosanupuri",
+	"雄阿寒岳":     "Oakandake",
+	"雌阿寒岳":     "Meakandake",
+	"丸山":       "Maruyama",
+	"大雪山":      "Taisetsuzan",
+	"十勝岳":      "Tokachidake",
+	"樽前山":      "Tarumaesan",
+	"倶多楽":      "Kuttara",
+	"有珠山":      "Usuzan",
+	"北海道駒ヶ岳":   "Hokkaido-Komagatake",
+	"恵山":       "Esan",
+	"渡島大島":     "Oshima-Oshima",
+	"恐山":       "Osorezan",
+	"岩木山":      "Iwakisan",
+	"八甲田山":     "Hakkodasan",
+	"十和田":      "Towada",
+	"秋田焼山":     "Akita-Yakeyama",
+	"岩手山":      "Iwatesan",
+	"秋田駒ヶ岳":    "Akita-Komagatake",
+	"鳥海山":      "Chokaisan",
+	"栗駒山":      "Kurikomayama",
+	"鳴子":       "Naruko",
+	"肘折":       "Hijiori",
+	"蔵王山":      "Zaozan",
+	"吾妻山":      "Azumayama",
+	"安達太良山":    "Adatarayama",
+	"磐梯山":      "Bandaisan",
+	"沼沢":       "Numazawa",
+	"燧ヶ岳":      "Hiuchigatake",
+	"高原山":      "Takaharasan",
+	"那須岳":      "Nasudake",
+	"日光白根山":    "Nikko-Shiranesan",
+	"赤城山":      "Akagisan",
+	"榛名山":      "Harunasan",
+	"草津白根山":    "Kusatsu-Shiranesan",
+	"浅間山":      "Asamayama",
+	"新潟焼山":     "Niigata-Yakeyama",
+	"妙高山":      "Myokosan",
+	"弥陀ヶ原":     "Midagahara",
+	"焼岳":       "Yakedake",
+	"アカンダナ山":   "Akandanayama",
+	"乗鞍岳":      "Norikuradake",
+	"御嶽山":      "Ontakesan",
+	"白山":       "Hakusan",
+	"富士山":      "Fujisan",
+	"箱根山":      "Hakoneyama",
+	"伊豆東部火山群":  "Izu-Tobu Volcanoes",
+	"伊豆大島":     "Izu-Oshima",
+	"利島":       "Toshima",
+	"新島":       "Niijima",
+	"神津島":      "Kozushima",
+	"御蔵島":      "Mikurajima",
+	"三宅島":      "Miyakejima",
+	"八丈島":      "Hachijojima",
+	"青ヶ島":      "Aogashima",
+	"硫黄島":      "Ioto",
+	"三瓶山":      "Sanbesan",
+	"阿武火山群":    "Abu Volcanoes",
+	"鶴見岳・伽藍岳":  "Tsurumidake and Garandake",
+	"九重山":      "Kujusan",
+	"阿蘇山":      "Asosan",
+	"雲仙岳":      "Unzendake",
+	"霧島山":      "Kirishimayama",
+	"桜島":       "Sakurajima",
+	"開聞岳":      "Kaimondake",
+	"薩摩硫黄島":    "Satsuma-Iojima",
+	"口永良部島":    "Kuchinoerabujima",
+	"口之島":      "Kuchinoshima",
+	"中之島":      "Nakanoshima",
+	"諏訪之瀬島":    "Suwanosejima",
+	"硫黄鳥島":     "Iotorishima",
+	"西表島北北東海底火山": "Submarine Volcano NNE of Iriomotejima",
+}
+
+func localizeVolcanoNameEn(v collector.VolcanoInfo) string {
+	if strings.TrimSpace(v.NameEn) != "" {
+		return strings.TrimSpace(v.NameEn)
+	}
+	if en, ok := volcanoFallbackEn[strings.TrimSpace(v.Name)]; ok {
+		return en
+	}
+	if v.Code != "" {
+		return "Volcano #" + v.Code
+	}
+	return "Active Volcano"
 }

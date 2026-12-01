@@ -962,20 +962,37 @@ func (m *Manager) resolveBilingualLocationName(ctx context.Context, loc *store.O
 	needEn := loc.Name == loc.NameEn || containsNonASCII(loc.NameEn)
 	needJa := loc.Name == loc.NameEn || !isNonASCII
 
-	// 1. Try offline match against built-in municipality catalog by proximity (<= 15 km),
-	//    requiring clean ASCII NameEn and non-ASCII Name so ward stubs with Japanese NameEn are skipped.
+	baseName := strings.TrimSpace(loc.Name)
+	if idx := strings.Index(baseName, " ("); idx > 0 {
+		baseName = strings.TrimSpace(baseName[:idx])
+	}
+	wantWard := strings.HasSuffix(baseName, "区") || strings.HasSuffix(strings.ToLower(baseName), "-ku")
+
+	// 1. Try offline match against built-in municipality catalog by exact name + proximity, then proximity (<= 15 km).
 	bestDist := 15.0
 	var bestMuni *store.MunicipalityEntry
+	bestExactDist := 25.0
+	var bestExact *store.MunicipalityEntry
 	for idx := range builtins {
 		mu := &builtins[idx]
 		if mu.Name == "" || mu.NameEn == "" || containsNonASCII(mu.NameEn) || !containsNonASCII(mu.Name) {
 			continue
 		}
 		d := HaversineKm(loc.Latitude, loc.Longitude, mu.Latitude, mu.Longitude)
+		if baseName != "" && (mu.Name == baseName || strings.EqualFold(mu.NameEn, baseName)) && d <= bestExactDist {
+			bestExactDist = d
+			bestExact = mu
+		}
+		if mu.ParentJISCode != "" && !wantWard {
+			continue
+		}
 		if d <= bestDist {
 			bestDist = d
 			bestMuni = mu
 		}
+	}
+	if bestExact != nil {
+		bestMuni = bestExact
 	}
 	if bestMuni != nil {
 		if needEn {
@@ -1003,10 +1020,6 @@ func (m *Manager) resolveBilingualLocationName(ctx context.Context, loc *store.O
 	// 2. Fallback to Open-Meteo Geocoding API lookup.
 	if m.openMeteo == nil {
 		return false
-	}
-	baseName := strings.TrimSpace(loc.Name)
-	if idx := strings.Index(baseName, " ("); idx > 0 {
-		baseName = strings.TrimSpace(baseName[:idx])
 	}
 	if baseName == "" {
 		return false
