@@ -26,6 +26,7 @@ const (
 	ProviderGDACS     ProviderID = "gdacs"
 	ProviderEONET     ProviderID = "eonet"
 	ProviderGSI       ProviderID = "gsi"
+	ProviderJSHIS     ProviderID = "jshis"
 )
 
 type providerLimiter struct {
@@ -91,6 +92,7 @@ func NewRateLimiter() *RateLimiter {
 			ProviderGDACS:     {minInterval: 3000 * time.Millisecond},
 			ProviderEONET:     {minInterval: 2000 * time.Millisecond},
 			ProviderGSI:       {minInterval: 1500 * time.Millisecond},
+			ProviderJSHIS:     {minInterval: 500 * time.Millisecond},
 		},
 	}
 }

@@ -1,0 +1,90 @@
+{
+  "version": "1.0",
+  "description": "Official registration-free open data sources for twearth municipality safety & livability ranking.",
+  "domestic": {
+    "jis_codes": {
+      "name": "総務省 全国地方公共団体コード",
+      "index_url": "https://www.soumu.go.jp/denshijiti/code.html",
+      "fallback_csv_url": "https://raw.githubusercontent.com/codeforjapan/local-government-code/master/data/lgcode.csv",
+      "note": "5-digit JIS X 0402 municipality code (6th check digit stripped or matched by prefix)"
+    },
+    "ssdse_a": {
+      "name": "統計センター SSDSE-A (教育用標準データセット 市区町村)",
+      "index_url": "https://www.nstac.go.jp/use/literacy/ssdse/",
+      "link_pattern": "SSDSE-A-\\d{4}\\.csv",
+      "note": "Covers 1,741 municipalities: population, crime, traffic accidents, fires, land price, fiscal index"
+    },
+    "jshis": {
+      "name": "防災科研 J-SHIS Web API (表層地盤・地震動予測)",
+      "sstrct_url": "https://www.j-shis.bosai.go.jp/map/api/sstrct/V4/meshinfo.geojson?position={lon},{lat}&epsg=4326",
+      "pshm_url": "https://www.j-shis.bosai.go.jp/map/api/pshm/Y2023/AVR/TTL_MTTL/meshinfo.geojson?position={lon},{lat}&epsg=4326",
+      "pshm_fallback_url": "https://www.j-shis.bosai.go.jp/map/api/pshm/Y2020/AVR/TTL_MTTL/meshinfo.geojson?position={lon},{lat}&epsg=4326"
+    },
+    "npa_crime_pdf": {
+      "name": "警察庁 刑法犯に関する統計資料 (都道府県別認知件数PDF/Excel)",
+      "index_url": "https://www.npa.go.jp/publications/statistics/safetylife/jousei.html",
+      "note": "Prefectural penal code offenses per 100k population extracted from PDF/Excel"
+    },
+    "npa_accident": {
+      "name": "警察庁 交通事故統計情報オープンデータ",
+      "index_url": "https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html",
+      "link_pattern": "honhyo_\\d{4}\\.csv"
+    },
+    "mlit_land": {
+      "name": "国土交通省 国土数値情報 地価公示(L01)・都道府県地価調査(L02)",
+      "index_url": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-L01-v3_2.html",
+      "note": "GeoJSON/CSV ZIP by year; aggregated to municipality residential mean JPY/sqm"
+    },
+    "mic_cpi": {
+      "name": "総務省統計局 消費者物価地域差指数 (小売物価統計調査 構造編)",
+      "index_url": "https://www.stat.go.jp/data/kouri/kouzou/index.html",
+      "note": "Prefectural & major city price difference index (excluding imputed rent)"
+    },
+    "mic_tax_fiscal": {
+      "name": "総務省 地方公共団体の主要財政指標一覧・市町村税課税状況等の調",
+      "fiscal_index_url": "https://www.soumu.go.jp/iken/shihyo_ichiran.html",
+      "tax_index_url": "https://www.soumu.go.jp/main_sosiki/jichi_zeisei/czaisei/czaisei_seido/ichiran09.html"
+    },
+    "mhlw_care_insurance": {
+      "name": "厚生労働省 第9期介護保険 第1号保険料基準額一覧",
+      "index_url": "https://www.mhlw.go.jp/stf/newpage_40211.html",
+      "xlsx_url": "https://www.mhlw.go.jp/content/12303500/001253800.xlsx",
+      "pdf_url": "https://www.mhlw.go.jp/content/12303500/001253798.pdf"
+    },
+    "mhlw_nhi_insurance": {
+      "name": "厚生労働省 市町村国民健康保険における保険料の地域差分析",
+      "index_url": "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/kenkou_iryou/iryouhoken/database/iryomap/hoken.html"
+    },
+    "kyoukai_kenpo": {
+      "name": "全国健康保険協会 都道府県別健康保険料率",
+      "index_url": "https://www.kyoukaikenpo.or.jp/g7/cat330/sb3130/"
+    }
+  },
+  "international": {
+    "world_bank": {
+      "name": "World Bank Open Data API v2 (WDI / UNODC / WHO / IMF)",
+      "base_url": "https://api.worldbank.org/v2/country/all/indicator/{indicator}?date=2018:2025&per_page=1000&format=json",
+      "indicators": {
+        "crime_homicide": "VC.IHR.PSRC.P5",
+        "accident_traffic": "SH.STA.TRAF.P5",
+        "ppp_factor": "PA.NUS.PPP",
+        "fx_rate": "PA.NUS.FCRF",
+        "price_cpi_infl": "FP.CPI.TOTL.ZG",
+        "gov_spend_gdp": "NE.CON.GOVT.ZS",
+        "tax_gdp_pct": "GC.TAX.TOTL.GD.ZS",
+        "health_oop_pct": "SH.XPD.OOPC.CH.ZS",
+        "health_pub_gdp": "SH.XPD.GHED.GD.ZS"
+      }
+    },
+    "bis_property": {
+      "name": "Bank for International Settlements (BIS) Selected Residential Property Prices",
+      "api_url": "https://stats.bis.org/api/v2/data/dataflow/BIS/WS_SPP/1.0/Q..R.628?startPeriod=2019-Q1&format=csv",
+      "note": "Real residential property price index (2010=100) across 60+ economies"
+    },
+    "usgs_vs30": {
+      "name": "USGS Global Vs30 Hybrid Mosaic",
+      "arcgis_identify_url": "https://earthquake.usgs.gov/arcgis/rest/services/eq/vs30_mosaic/MapServer/identify?geometry={lon},{lat}&geometryType=esriGeometryPoint&sr=4326&layers=all&tolerance=1&mapExtent={minx},{miny},{maxx},{maxy}&imageDisplay=400,400,96&returnGeometry=false&f=json",
+      "note": "Global 30-arc-second Vs30 shear-wave velocity (m/s)"
+    }
+  }
+}

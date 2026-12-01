@@ -276,6 +276,7 @@ export interface RankingCatalog {
     "totalGlobalCount": number;
     "totalCustomCount": number;
     "customLocations": store$0.MunicipalityEntry[] | null;
+    "statsMeta": store$0.MunicipalityStatsMeta;
 }
 
 /**
@@ -286,6 +287,11 @@ export interface RankingConfig {
      * "japan_all" | "japan_region" | "japan_pref" | "global" | "custom" | "all"
      */
     "scope": string;
+
+    /**
+     * "auto" | "domestic" | "international"
+     */
+    "baselineMode": string;
 
     /**
      * e.g. "kanto", "chubu", "europe"
@@ -338,9 +344,14 @@ export interface RankingConfig {
  */
 export interface RankingFactorDescriptor {
     /**
-     * e.g. "climate", "quake", "disaster", "lore", "volcano"
+     * e.g. "climate", "quake", "ground", "crime", "land", ...
      */
     "id": string;
+
+    /**
+     * "safety" | "livability"
+     */
+    "category"?: string;
 
     /**
      * default importance weight (0..100)
@@ -403,6 +414,11 @@ export interface RankingResultItem {
     "rank": number;
     "municipality": store$0.MunicipalityEntry;
     "totalScore": number;
+
+    /**
+     * "domestic" | "international"
+     */
+    "baselineMode"?: string;
     "factorScores": { [_ in string]?: RankingFactorScore } | null;
     "meanTempC": number;
     "annualSnowCm": number;

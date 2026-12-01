@@ -27,19 +27,23 @@ var (
 
 // MunicipalityEntry represents a target municipality or city for livability/safety ranking.
 type MunicipalityEntry struct {
-	ID           string    `json:"id"`
-	Name         string    `json:"name"`
-	NameEn       string    `json:"nameEn"`
-	Prefecture   string    `json:"prefecture,omitempty"`
-	PrefectureEn string    `json:"prefectureEn,omitempty"`
-	Country      string    `json:"country,omitempty"`
-	CountryEn    string    `json:"countryEn,omitempty"`
-	Region       string    `json:"region,omitempty"` // "hokkaido" | "tohoku" | "kanto" | "chubu" | "kinki" | "chugoku" | "shikoku" | "kyushu" | "asia" | "north_america" | "europe" | "oceania" | "latin_america" | "middle_east" | "africa" | "custom"
-	Group        string    `json:"group"`            // "japan" | "global" | "custom"
-	Latitude     float64   `json:"latitude"`
-	Longitude    float64   `json:"longitude"`
-	Source       string    `json:"source"` // "builtin" | "custom" | "observed"
-	CreatedAt    time.Time `json:"createdAt,omitempty"`
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	NameEn        string    `json:"nameEn"`
+	Prefecture    string    `json:"prefecture,omitempty"`
+	PrefectureEn  string    `json:"prefectureEn,omitempty"`
+	Country       string    `json:"country,omitempty"`
+	CountryEn     string    `json:"countryEn,omitempty"`
+	CountryCode   string    `json:"countryCode,omitempty"`   // ISO 3166-1 alpha-3 (e.g. "JPN", "USA")
+	PrefCode      string    `json:"prefCode,omitempty"`      // 2-digit JIS prefecture code ("01".."47")
+	JISCode       string    `json:"jisCode,omitempty"`       // 5-digit JIS X 0402 municipality code
+	ParentJISCode string    `json:"parentJisCode,omitempty"` // 5-digit parent designated-city JIS code for wards
+	Region        string    `json:"region,omitempty"`        // "hokkaido" | "tohoku" | "kanto" | "chubu" | "kinki" | "chugoku" | "shikoku" | "kyushu" | "asia" | "north_america" | "europe" | "oceania" | "latin_america" | "middle_east" | "africa" | "custom"
+	Group         string    `json:"group"`                   // "japan" | "global" | "custom"
+	Latitude      float64   `json:"latitude"`
+	Longitude     float64   `json:"longitude"`
+	Source        string    `json:"source"` // "builtin" | "custom" | "observed"
+	CreatedAt     time.Time `json:"createdAt,omitempty"`
 }
 
 // MunicipalityClimateStats stores pre-aggregated or Open-Meteo fetched daily climate statistics for a municipality.

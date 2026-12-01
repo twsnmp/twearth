@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"sort"
@@ -14,8 +15,9 @@ import (
 
 // RankingFactorDescriptor describes an evaluation axis (factor) for municipality safety/livability ranking.
 type RankingFactorDescriptor struct {
-	ID            string  `json:"id"`            // e.g. "climate", "quake", "disaster", "lore", "volcano"
-	DefaultWeight float64 `json:"defaultWeight"` // default importance weight (0..100)
+	ID            string  `json:"id"`                 // e.g. "climate", "quake", "ground", "crime", "land", ...
+	Category      string  `json:"category,omitempty"` // "safety" | "livability"
+	DefaultWeight float64 `json:"defaultWeight"`      // default importance weight (0..100)
 	JapanOnly     bool    `json:"japanOnly,omitempty"`
 }
 
@@ -29,10 +31,15 @@ type RankingFactorScore struct {
 	Highlights []string           `json:"highlights,omitempty"`
 }
 
+// JSHISFetcher retrieves on-demand J-SHIS ground/seismic hazard data for custom Japanese coordinates.
+type JSHISFetcher func(ctx context.Context, lat, lon float64) (store.JSHISCacheRecord, bool)
+
 // RankingEvalContext holds pre-indexed spatial datasets and climate cache for fast evaluation across 2,000+ municipalities.
 type RankingEvalContext struct {
 	Config       RankingConfig
+	BaselineMode string // "domestic" | "international"
 	Store        *store.Store
+	JSHISFetcher JSHISFetcher
 	Now          time.Time
 	Since        time.Time
 	YearsSpan    float64
@@ -78,6 +85,13 @@ func init() {
 	RegisterRankingFactor(disasterFactorProvider{})
 	RegisterRankingFactor(loreFactorProvider{})
 	RegisterRankingFactor(volcanoFactorProvider{})
+	RegisterRankingFactor(groundFactorProvider{})
+	RegisterRankingFactor(crimeFactorProvider{})
+	RegisterRankingFactor(accidentFactorProvider{})
+	RegisterRankingFactor(landFactorProvider{})
+	RegisterRankingFactor(priceFactorProvider{})
+	RegisterRankingFactor(taxFactorProvider{})
+	RegisterRankingFactor(insuranceFactorProvider{})
 }
 
 // RegisterRankingFactor registers a RankingFactorProvider. If a provider with the same ID exists, it is replaced.
@@ -207,7 +221,8 @@ type climateFactorProvider struct{}
 func (climateFactorProvider) Descriptor() RankingFactorDescriptor {
 	return RankingFactorDescriptor{
 		ID:            "climate",
-		DefaultWeight: 25,
+		Category:      "livability",
+		DefaultWeight: 15,
 	}
 }
 
@@ -405,7 +420,8 @@ type quakeFactorProvider struct{}
 func (quakeFactorProvider) Descriptor() RankingFactorDescriptor {
 	return RankingFactorDescriptor{
 		ID:            "quake",
-		DefaultWeight: 35,
+		Category:      "safety",
+		DefaultWeight: 20,
 	}
 }
 
@@ -498,7 +514,8 @@ type disasterFactorProvider struct{}
 func (disasterFactorProvider) Descriptor() RankingFactorDescriptor {
 	return RankingFactorDescriptor{
 		ID:            "disaster",
-		DefaultWeight: 20,
+		Category:      "safety",
+		DefaultWeight: 15,
 	}
 }
 
@@ -578,18 +595,19 @@ type loreFactorProvider struct{}
 func (loreFactorProvider) Descriptor() RankingFactorDescriptor {
 	return RankingFactorDescriptor{
 		ID:            "lore",
-		DefaultWeight: 10,
+		Category:      "safety",
+		DefaultWeight: 5,
 		JapanOnly:     true,
 	}
 }
 
 func (loreFactorProvider) Evaluate(ctx *RankingEvalContext, muni store.MunicipalityEntry) RankingFactorScore {
-	if muni.Group != "japan" {
+	if muni.Group != "japan" || ctx.BaselineMode == "international" {
 		return RankingFactorScore{
 			FactorID:   "lore",
 			Score:      100,
 			Applicable: false,
-			Summary:    "N/A (国外)",
+			Summary:    "N/A (国際比較時は除外)",
 		}
 	}
 
@@ -663,7 +681,8 @@ type volcanoFactorProvider struct{}
 func (volcanoFactorProvider) Descriptor() RankingFactorDescriptor {
 	return RankingFactorDescriptor{
 		ID:            "volcano",
-		DefaultWeight: 10,
+		Category:      "safety",
+		DefaultWeight: 5,
 	}
 }
 

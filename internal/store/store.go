@@ -31,6 +31,7 @@ var (
 	bucketRankingClimateCache    = []byte("ranking_climate_cache")
 	bucketRankingResults         = []byte("ranking_results")
 	bucketRankingState           = []byte("ranking_state")
+	bucketJSHISCache             = []byte("jshis_cache")
 	configKey                    = []byte("main")
 )
 
@@ -469,6 +470,7 @@ func Open(dataDir string) (*Store, error) {
 			bucketRankingClimateCache,
 			bucketRankingResults,
 			bucketRankingState,
+			bucketJSHISCache,
 		} {
 			if _, err := tx.CreateBucketIfNotExists(b); err != nil {
 				return err

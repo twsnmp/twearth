@@ -1,0 +1,68 @@
+{
+  "updatedAt": "2026-11-30T21:04:18Z",
+  "japanCount": 1911,
+  "intlCountriesCount": 63,
+  "intlVs30Count": 1856,
+  "sources": {
+    "domestic": {
+      "ground": {
+        "name": "防災科研 J-SHIS Web API / 統計センター SSDSE-A",
+        "year": "2023-2026"
+      },
+      "crime": {
+        "name": "警察庁 令和7年の刑法犯に関する統計資料 (PDF)",
+        "year": "2025"
+      },
+      "accident": {
+        "name": "警察庁 交通事故統計情報オープンデータ",
+        "year": "2025"
+      },
+      "land": {
+        "name": "国土交通省 地価公示データ (L01-25)",
+        "year": "2025"
+      },
+      "price": {
+        "name": "総務省 小売物価統計調査 消費者物価地域差指数",
+        "year": "2024"
+      },
+      "tax": {
+        "name": "総務省 地方公共団体の主要財政指標一覧 / SSDSE-A",
+        "year": "2024"
+      },
+      "insurance": {
+        "name": "厚生労働省 第9期介護保険料 / 国保地域差分析",
+        "year": "2024 / H29"
+      }
+    },
+    "international": {
+      "ground": {
+        "name": "USGS Global Vs30 Hybrid Mosaic",
+        "year": "2020"
+      },
+      "crime": {
+        "name": "World Bank / UNODC (VC.IHR.PSRC.P5)",
+        "year": "2023"
+      },
+      "accident": {
+        "name": "World Bank / WHO (SH.STA.TRAF.P5)",
+        "year": "2019"
+      },
+      "land": {
+        "name": "BIS Selected Residential Property Prices (WS_SPP)",
+        "year": "2025"
+      },
+      "price": {
+        "name": "World Bank ICP PPP Price Level & CPI (PA.NUS.PPP / FP.CPI.TOTL.ZG)",
+        "year": "2025"
+      },
+      "tax": {
+        "name": "World Bank / IMF Tax Revenue % of GDP (GC.TAX.TOTL.GD.ZS)",
+        "year": "2024"
+      },
+      "insurance": {
+        "name": "World Bank / WHO Out-of-Pocket Health Exp. (SH.XPD.OOPC.CH.ZS)",
+        "year": "2023"
+      }
+    }
+  }
+}

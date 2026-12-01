@@ -19,7 +19,7 @@
   } from "../stores/appState.svelte";
   import { i18nState, locDisplayName, t } from "../i18n/index.svelte";
 
-  type SortMode = "total" | "quake" | "disaster" | "climate" | "lore" | "volcano";
+  type SortMode = string;
   type TableSortColumn =
     | "rank"
     | "total"
@@ -28,11 +28,7 @@
     | "quakeCount"
     | "disasterCount"
     | "volcanoDist"
-    | "factor_quake"
-    | "factor_disaster"
-    | "factor_climate"
-    | "factor_lore"
-    | "factor_volcano";
+    | `factor_${string}`;
   type SortDirection = "asc" | "desc";
 
   let catalog = $state<RankingCatalog>({
@@ -50,15 +46,23 @@
     status: "idle",
     config: {
       scope: "japan_all",
+      baselineMode: "auto",
       region: "all",
       prefecture: "all",
       rangeKey: "5y",
       weights: {
-        climate: 25,
-        quake: 35,
-        disaster: 20,
-        lore: 10,
-        volcano: 10,
+        climate: 15,
+        quake: 20,
+        disaster: 15,
+        lore: 5,
+        volcano: 5,
+        ground: 15,
+        crime: 10,
+        accident: 10,
+        land: 10,
+        price: 10,
+        tax: 10,
+        insurance: 10,
       },
       idealTempC: 16,
       penalizeExtremeHeat: true,
@@ -86,15 +90,23 @@
 
   // Left sidebar controls
   let scope = $state("japan_all");
+  let baselineMode = $state("auto");
   let region = $state("all");
   let prefecture = $state("all");
   let rangeKey = $state("5y");
   let weights = $state<Record<string, number>>({
-    climate: 25,
-    quake: 35,
-    disaster: 20,
-    lore: 10,
-    volcano: 10,
+    climate: 15,
+    quake: 20,
+    disaster: 15,
+    lore: 5,
+    volcano: 5,
+    ground: 15,
+    crime: 10,
+    accident: 10,
+    land: 10,
+    price: 10,
+    tax: 10,
+    insurance: 10,
   });
   let idealTempC = $state(16.0);
   let penalizeExtremeHeat = $state(true);
@@ -131,13 +143,23 @@
     catalog.factors && catalog.factors.length > 0
       ? catalog.factors
       : [
-          { id: "climate", defaultWeight: 25 },
-          { id: "quake", defaultWeight: 35 },
-          { id: "disaster", defaultWeight: 20 },
-          { id: "lore", defaultWeight: 10, japanOnly: true },
-          { id: "volcano", defaultWeight: 10 },
+          { id: "climate", category: "livability", defaultWeight: 15 },
+          { id: "quake", category: "safety", defaultWeight: 20 },
+          { id: "disaster", category: "safety", defaultWeight: 15 },
+          { id: "lore", category: "safety", defaultWeight: 5, japanOnly: true },
+          { id: "volcano", category: "safety", defaultWeight: 5 },
+          { id: "ground", category: "safety", defaultWeight: 15 },
+          { id: "crime", category: "safety", defaultWeight: 10 },
+          { id: "accident", category: "safety", defaultWeight: 10 },
+          { id: "land", category: "livability", defaultWeight: 10 },
+          { id: "price", category: "livability", defaultWeight: 10 },
+          { id: "tax", category: "livability", defaultWeight: 10 },
+          { id: "insurance", category: "livability", defaultWeight: 10 },
         ]
   );
+
+  const safetyFactors = $derived(factorList.filter((f) => (f.category ?? "safety") === "safety"));
+  const livabilityFactors = $derived(factorList.filter((f) => f.category === "livability"));
 
   const isRunning = $derived(progress.status === "running");
   const isPaused = $derived(progress.status === "paused");
@@ -298,27 +320,58 @@
     }
   }
 
-  function applyWeightPreset(preset: "balanced" | "safety" | "comfort" | "snowfree") {
+  function applyWeightPreset(preset: "balanced" | "safety" | "cost" | "comfort" | "snowfree") {
     const next: Record<string, number> = { ...weights };
     for (const f of factorList) {
       next[f.id] = f.defaultWeight;
     }
     if (preset === "safety") {
-      next.quake = 50;
-      next.disaster = 35;
-      next.lore = 25;
-      next.volcano = 20;
+      next.quake = 30;
+      next.disaster = 25;
+      next.ground = 25;
+      next.crime = 20;
+      next.accident = 15;
+      next.lore = 15;
+      next.volcano = 10;
+      next.climate = 5;
+      next.land = 5;
+      next.price = 5;
+      next.tax = 5;
+      next.insurance = 5;
+    } else if (preset === "cost") {
+      next.land = 30;
+      next.price = 25;
+      next.tax = 20;
+      next.insurance = 25;
       next.climate = 10;
+      next.quake = 10;
+      next.disaster = 10;
+      next.ground = 10;
+      next.crime = 10;
+      next.accident = 5;
+      next.lore = 0;
+      next.volcano = 0;
     } else if (preset === "comfort") {
-      next.climate = 55;
-      next.quake = 25;
-      next.disaster = 15;
+      next.climate = 45;
+      next.price = 15;
+      next.land = 15;
+      next.quake = 15;
+      next.disaster = 10;
+      next.crime = 10;
+      next.ground = 10;
+      next.accident = 5;
+      next.tax = 5;
+      next.insurance = 5;
       next.lore = 5;
       next.volcano = 5;
     } else if (preset === "snowfree") {
-      next.climate = 50;
-      next.quake = 25;
-      next.disaster = 15;
+      next.climate = 45;
+      next.quake = 15;
+      next.disaster = 10;
+      next.ground = 10;
+      next.crime = 10;
+      next.land = 10;
+      next.price = 10;
       next.lore = 5;
       next.volcano = 5;
       idealTempC = 17.5;
@@ -332,6 +385,7 @@
     if (!prog?.config) return;
     const c = prog.config;
     if (c.scope) scope = c.scope;
+    if (c.baselineMode) baselineMode = c.baselineMode;
     if (c.region) region = c.region;
     if (c.prefecture) prefecture = c.prefecture;
     if (c.rangeKey) rangeKey = c.rangeKey;
@@ -360,6 +414,7 @@
     try {
       await AppService.StartMunicipalityRanking({
         scope,
+        baselineMode,
         region: region === "all" ? "" : region,
         prefecture: prefecture === "all" ? "" : prefecture,
         rangeKey,
@@ -661,6 +716,15 @@
         </label>
       {/if}
 
+      <label class="field">
+        <span>{t("ranking.baselineModeLabel")}</span>
+        <select bind:value={baselineMode}>
+          <option value="auto">{t("ranking.baselineAuto")}</option>
+          <option value="domestic">{t("ranking.baselineDomestic")}</option>
+          <option value="international">{t("ranking.baselineInternational")}</option>
+        </select>
+      </label>
+
       <button class="secondary-btn" type="button" onclick={() => (customModalOpen = !customModalOpen)}>
         {t("ranking.openCustomModal")}
       </button>
@@ -727,6 +791,9 @@
         <button class="chip-btn" type="button" onclick={() => applyWeightPreset("safety")}>
           {t("ranking.presetSafetyFirst")}
         </button>
+        <button class="chip-btn" type="button" onclick={() => applyWeightPreset("cost")}>
+          {t("ranking.presetCost")}
+        </button>
         <button class="chip-btn" type="button" onclick={() => applyWeightPreset("comfort")}>
           {t("ranking.presetComfort")}
         </button>
@@ -735,8 +802,28 @@
         </button>
       </div>
 
-      <div class="sec-sub">{t("ranking.weightsTitle")}</div>
-      {#each factorList as f (f.id)}
+      <div class="sec-sub">{t("ranking.catSafety")}</div>
+      {#each safetyFactors as f (f.id)}
+        <div class="weight-row">
+          <div class="weight-head">
+            <span>{factorLabel(f.id)}</span>
+            <strong>{weights[f.id] ?? f.defaultWeight}</strong>
+          </div>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="5"
+            value={weights[f.id] ?? f.defaultWeight}
+            oninput={(e) => {
+              weights = { ...weights, [f.id]: Number(e.currentTarget.value) };
+            }}
+          />
+        </div>
+      {/each}
+
+      <div class="sec-sub">{t("ranking.catLivability")}</div>
+      {#each livabilityFactors as f (f.id)}
         <div class="weight-row">
           <div class="weight-head">
             <span>{factorLabel(f.id)}</span>
@@ -881,11 +968,9 @@
             onchange={(e) => handleToolbarSortChange(e.currentTarget.value as SortMode)}
           >
             <option value="total">{t("ranking.sortTotal")}</option>
-            <option value="quake">{t("ranking.sortQuake")}</option>
-            <option value="disaster">{t("ranking.sortDisaster")}</option>
-            <option value="climate">{t("ranking.sortClimate")}</option>
-            <option value="lore">{t("ranking.sortLore")}</option>
-            <option value="volcano">{t("ranking.sortVolcano")}</option>
+            {#each factorList as f (f.id)}
+              <option value={f.id}>{factorLabel(f.id)}</option>
+            {/each}
           </select>
         </label>
       </div>
@@ -1096,7 +1181,12 @@
         <aside class="detail-pane">
           <div class="detail-header">
             <div>
-              <div class="detail-rank">#{selectedItem.rank} · {formatMuniSub(selectedItem.municipality)}</div>
+              <div class="detail-rank">
+                #{selectedItem.rank} · {formatMuniSub(selectedItem.municipality)}
+                {#if selectedItem.baselineMode}
+                  · {selectedItem.baselineMode === "international" ? t("ranking.baselineInternational") : t("ranking.baselineDomestic")}
+                {/if}
+              </div>
               <h3>{formatMuniName(selectedItem.municipality)}</h3>
             </div>
             <button class="mini-btn" type="button" onclick={() => (selectedItem = null)}>✕</button>

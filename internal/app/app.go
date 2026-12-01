@@ -74,6 +74,8 @@ func NewAppService(st *store.Store, upd updater.Service, col *collector.Manager)
 			}
 		},
 	)
+	jshisClient := collector.NewJSHISClient(collector.NewRateLimiter(), collector.NewHTTPCache(), st)
+	svc.ranking.SetJSHISFetcher(jshisClient.Lookup)
 	return svc
 }
 

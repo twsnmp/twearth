@@ -167,3 +167,60 @@ func TestRankingManagerAndExtensibility(t *testing.T) {
 		t.Fatalf("expected 'future_air_quality' factor score in evaluated item")
 	}
 }
+
+func TestDualBaseline12Factors(t *testing.T) {
+	mgr := NewRankingManager(nil, nil, nil, nil, nil)
+	chiyoda, ok := store.GetBuiltinMunicipality("jp-13-001")
+	if !ok {
+		t.Fatalf("expected jp-13-001 (Chiyoda-ku) in builtin catalog")
+	}
+	sapporoChuo, ok := store.GetBuiltinMunicipality("jp-01-002")
+	if !ok {
+		t.Fatalf("expected jp-01-002 (Sapporo Chuo-ku) in builtin catalog")
+	}
+	ny, ok := store.GetBuiltinMunicipality("global-new-york")
+	if !ok {
+		t.Fatalf("expected global-new-york in builtin catalog")
+	}
+
+	// 1. Domestic baseline mode (Japan only)
+	domCfg := defaultRankingConfig()
+	domCfg.Scope = "japan_all"
+	domRes := mgr.EvaluateSubset(domCfg, []store.MunicipalityEntry{chiyoda, sapporoChuo})
+	if len(domRes) != 2 {
+		t.Fatalf("expected 2 domestic results, got %d", len(domRes))
+	}
+	for _, r := range domRes {
+		if r.BaselineMode != "domestic" {
+			t.Fatalf("expected domestic baselineMode, got %q", r.BaselineMode)
+		}
+		for _, fid := range []string{"ground", "crime", "accident", "land", "price", "tax", "insurance", "lore"} {
+			fs, exists := r.FactorScores[fid]
+			if !exists || !fs.Applicable {
+				t.Fatalf("expected %s to be applicable for %s in domestic mode, got %+v", fid, r.Municipality.ID, fs)
+			}
+		}
+	}
+
+	// 2. International baseline mode (Japan + Global city evaluated on identical open data)
+	intlCfg := defaultRankingConfig()
+	intlCfg.Scope = "all"
+	intlRes := mgr.EvaluateSubset(intlCfg, []store.MunicipalityEntry{chiyoda, ny})
+	if len(intlRes) != 2 {
+		t.Fatalf("expected 2 international results, got %d", len(intlRes))
+	}
+	for _, r := range intlRes {
+		if r.BaselineMode != "international" {
+			t.Fatalf("expected international baselineMode, got %q", r.BaselineMode)
+		}
+		if r.FactorScores["lore"].Applicable {
+			t.Fatalf("expected lore to be non-applicable in international mode")
+		}
+		for _, fid := range []string{"ground", "crime", "accident", "land", "price", "tax", "insurance"} {
+			fs, exists := r.FactorScores[fid]
+			if !exists || !fs.Applicable {
+				t.Fatalf("expected %s to be applicable for %s in international mode, got %+v", fid, r.Municipality.ID, fs)
+			}
+		}
+	}
+}

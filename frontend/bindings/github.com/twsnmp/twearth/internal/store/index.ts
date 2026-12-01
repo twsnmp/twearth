@@ -17,6 +17,7 @@ export type {
     LoreCategorySummary,
     MarineLocation,
     MunicipalityEntry,
+    MunicipalityStatsMeta,
     ObservationLocation,
     QuakeBucketPoint,
     QuakeHistoryQuery,
@@ -25,5 +26,6 @@ export type {
     RiverHistoryQuery,
     RiverHistoryResult,
     RiverTimeSeriesPoint,
+    StatsSourceMeta,
     TimeSeriesPoint
 } from "./models.js";

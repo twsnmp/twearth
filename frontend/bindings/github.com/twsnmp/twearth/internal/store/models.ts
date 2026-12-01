@@ -391,6 +391,26 @@ export interface MunicipalityEntry {
     "countryEn"?: string;
 
     /**
+     * ISO 3166-1 alpha-3 (e.g. "JPN", "USA")
+     */
+    "countryCode"?: string;
+
+    /**
+     * 2-digit JIS prefecture code ("01".."47")
+     */
+    "prefCode"?: string;
+
+    /**
+     * 5-digit JIS X 0402 municipality code
+     */
+    "jisCode"?: string;
+
+    /**
+     * 5-digit parent designated-city JIS code for wards
+     */
+    "parentJisCode"?: string;
+
+    /**
      * "hokkaido" | "tohoku" | "kanto" | "chubu" | "kinki" | "chugoku" | "shikoku" | "kyushu" | "asia" | "north_america" | "europe" | "oceania" | "latin_america" | "middle_east" | "africa" | "custom"
      */
     "region"?: string;
@@ -407,6 +427,17 @@ export interface MunicipalityEntry {
      */
     "source": string;
     "createdAt"?: string;
+}
+
+/**
+ * MunicipalityStatsMeta describes the embedded datasets' freshness and provenance.
+ */
+export interface MunicipalityStatsMeta {
+    "updatedAt": string;
+    "japanCount": number;
+    "intlCountriesCount": number;
+    "intlVs30Count": number;
+    "sources": { [_ in string]?: { [_ in string]?: StatsSourceMeta } | null } | null;
 }
 
 /**
@@ -543,6 +574,14 @@ export interface RiverTimeSeriesPoint {
      * "normal" | "caution" | "warning" | "danger"
      */
     "status": string;
+}
+
+/**
+ * StatsSourceMeta describes a single dataset's official attribution and target year.
+ */
+export interface StatsSourceMeta {
+    "name": string;
+    "year": string;
 }
 
 /**

@@ -16,19 +16,21 @@ import (
 
 // RankingCatalog lists available evaluation factors, regions, prefectures, and total municipality counts.
 type RankingCatalog struct {
-	Factors            []RankingFactorDescriptor `json:"factors"`
-	Regions            []string                  `json:"regions"`
-	Prefectures        []string                  `json:"prefectures"`
-	PrefecturesEn      []string                  `json:"prefecturesEn"`
-	TotalJapanCount    int                       `json:"totalJapanCount"`
-	TotalGlobalCount   int                       `json:"totalGlobalCount"`
-	TotalCustomCount   int                       `json:"totalCustomCount"`
-	CustomLocations    []store.MunicipalityEntry `json:"customLocations"`
+	Factors          []RankingFactorDescriptor   `json:"factors"`
+	Regions          []string                    `json:"regions"`
+	Prefectures      []string                    `json:"prefectures"`
+	PrefecturesEn    []string                    `json:"prefecturesEn"`
+	TotalJapanCount  int                         `json:"totalJapanCount"`
+	TotalGlobalCount int                         `json:"totalGlobalCount"`
+	TotalCustomCount int                         `json:"totalCustomCount"`
+	CustomLocations  []store.MunicipalityEntry   `json:"customLocations"`
+	StatsMeta        store.MunicipalityStatsMeta `json:"statsMeta"`
 }
 
 // RankingConfig defines the user-selected scope, factor weights, and condition thresholds for municipality ranking.
 type RankingConfig struct {
 	Scope               string             `json:"scope"`               // "japan_all" | "japan_region" | "japan_pref" | "global" | "custom" | "all"
+	BaselineMode        string             `json:"baselineMode"`        // "auto" | "domestic" | "international"
 	Region              string             `json:"region,omitempty"`    // e.g. "kanto", "chubu", "europe"
 	Prefecture          string             `json:"prefecture,omitempty"`
 	RangeKey            string             `json:"rangeKey"`            // "1y" | "3y" | "5y" | "10y" | "all"
@@ -62,10 +64,11 @@ type RankingProgress struct {
 
 // RankingResultItem represents a scored and ranked municipality entry with per-factor breakdowns.
 type RankingResultItem struct {
-	Rank           int                           `json:"rank"`
-	Municipality   store.MunicipalityEntry       `json:"municipality"`
-	TotalScore     float64                       `json:"totalScore"`
-	FactorScores   map[string]RankingFactorScore `json:"factorScores"`
+	Rank          int                           `json:"rank"`
+	Municipality  store.MunicipalityEntry       `json:"municipality"`
+	TotalScore    float64                       `json:"totalScore"`
+	BaselineMode  string                        `json:"baselineMode,omitempty"` // "domestic" | "international"
+	FactorScores  map[string]RankingFactorScore `json:"factorScores"`
 	MeanTempC      float64                       `json:"meanTempC"`
 	AnnualSnowCm   float64                       `json:"annualSnowCm"`
 	QuakeCount     int                           `json:"quakeCount"`
@@ -88,6 +91,7 @@ type RankingManager struct {
 	store          *store.Store
 	climateFetcher ClimateFetcher
 	volcanoGetter  VolcanoProviderFunc
+	jshisFetcher   JSHISFetcher
 	onProgress     func(RankingProgress)
 	onResultBatch  func([]RankingResultItem)
 
@@ -149,6 +153,13 @@ func NewRankingManager(
 	return m
 }
 
+// SetJSHISFetcher attaches an optional on-demand J-SHIS hazard lookup function for custom coordinates.
+func (m *RankingManager) SetJSHISFetcher(fn JSHISFetcher) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.jshisFetcher = fn
+}
+
 func defaultRankingConfig() RankingConfig {
 	weights := make(map[string]float64)
 	for _, p := range RegisteredRankingFactors() {
@@ -157,6 +168,7 @@ func defaultRankingConfig() RankingConfig {
 	}
 	return RankingConfig{
 		Scope:               "japan_all",
+		BaselineMode:        "auto",
 		RangeKey:            "5y",
 		Weights:             weights,
 		IdealTempC:          16.0,
@@ -173,6 +185,9 @@ func defaultRankingConfig() RankingConfig {
 func normalizeRankingConfig(cfg RankingConfig) RankingConfig {
 	if cfg.Scope == "" {
 		cfg.Scope = "japan_all"
+	}
+	if cfg.BaselineMode != "domestic" && cfg.BaselineMode != "international" {
+		cfg.BaselineMode = "auto"
 	}
 	if cfg.RangeKey == "" {
 		cfg.RangeKey = "5y"
@@ -258,6 +273,7 @@ func BuildRankingCatalog(st *store.Store) RankingCatalog {
 		TotalGlobalCount: glCount,
 		TotalCustomCount: len(custom),
 		CustomLocations:  custom,
+		StatsMeta:        store.GetMunicipalityStatsMeta(),
 	}
 }
 
@@ -471,7 +487,7 @@ func (m *RankingManager) runWorker(
 ) {
 	defer close(doneCh)
 
-	evalCtx := m.buildEvalContext(cfg)
+	evalCtx := m.buildEvalContext(cfg, targets)
 	factors := RegisteredRankingFactors()
 
 	var pendingEntries []store.RankingCacheEntry
@@ -594,9 +610,25 @@ func (m *RankingManager) runWorker(
 	m.emitProgress(prog)
 }
 
-func (m *RankingManager) buildEvalContext(cfg RankingConfig) *RankingEvalContext {
+func resolveBaselineMode(cfg RankingConfig, targets []store.MunicipalityEntry) string {
+	if cfg.BaselineMode == "domestic" || cfg.BaselineMode == "international" {
+		return cfg.BaselineMode
+	}
+	if cfg.Scope == "global" || cfg.Scope == "all" {
+		return "international"
+	}
+	for _, t := range targets {
+		if t.Group != "japan" {
+			return "international"
+		}
+	}
+	return "domestic"
+}
+
+func (m *RankingManager) buildEvalContext(cfg RankingConfig, targets []store.MunicipalityEntry) *RankingEvalContext {
 	now := time.Now().UTC()
 	since, years := rankingRangeToSince(cfg.RangeKey, now)
+	baselineMode := resolveBaselineMode(cfg, targets)
 
 	var quakes []store.QuakeRecord
 	var disasters []store.DisasterRecord
@@ -649,9 +681,15 @@ func (m *RankingManager) buildEvalContext(cfg RankingConfig) *RankingEvalContext
 		volcanoes = defaultJapanVolcanoes()
 	}
 
+	m.mu.Lock()
+	jshisFn := m.jshisFetcher
+	m.mu.Unlock()
+
 	evalCtx := &RankingEvalContext{
 		Config:       cfg,
+		BaselineMode: baselineMode,
 		Store:        m.store,
+		JSHISFetcher: jshisFn,
 		Now:          now,
 		Since:        since,
 		YearsSpan:    years,
@@ -700,7 +738,7 @@ func RescoreFactorScores(scores map[string]RankingFactorScore, weights map[strin
 // EvaluateSubset scores a specific list of municipalities using the given RankingConfig without modifying background job state.
 func (m *RankingManager) EvaluateSubset(cfg RankingConfig, munis []store.MunicipalityEntry) []RankingResultItem {
 	cfg = normalizeRankingConfig(cfg)
-	evalCtx := m.buildEvalContext(cfg)
+	evalCtx := m.buildEvalContext(cfg, munis)
 	factors := RegisteredRankingFactors()
 	out := make([]RankingResultItem, 0, len(munis))
 	for _, muni := range munis {
@@ -733,6 +771,7 @@ func evaluateMunicipalityItem(
 	item := RankingResultItem{
 		Municipality:  muni,
 		TotalScore:    totalScore,
+		BaselineMode:  evalCtx.BaselineMode,
 		FactorScores:  scores,
 		ClimateSource: "interpolated",
 		UpdatedAt:     time.Now().UTC(),

@@ -28,6 +28,7 @@ func rankingToolDefinitions() []toolDefinition {
 			InputSchema: objSchema(map[string]any{
 				"action":                strProp("Action: status, start, pause, resume, clear_cache, add_custom, or remove_custom."),
 				"scope":                 strProp("Scope for start: japan_all, japan_region, japan_pref, global, custom, or all."),
+				"baseline_mode":         strProp("Baseline data mode: auto (default: domestic for Japan-only, international when global cities are included), domestic, or international."),
 				"region":                strProp("Region filter when scope is japan_region (e.g. kanto, chubu)."),
 				"prefecture":            strProp("Prefecture filter when scope is japan_pref."),
 				"range_key":             strProp("Historical range key: 1y, 3y, 5y, 10y, or all (default 5y)."),
@@ -86,6 +87,7 @@ func rankingToolDefinitions() []toolDefinition {
 				"penalize_extreme_cold": boolProp("Optional what-if extreme cold penalty toggle."),
 				"penalize_heavy_snow":   boolProp("Optional what-if heavy snow penalty toggle."),
 				"range_key":             strProp("Optional rangeKey override for what-if re-evaluation."),
+				"baseline_mode":         strProp("Optional baseline mode override: auto, domestic, or international."),
 			}, []string{"municipality_ids"}),
 		},
 		{
@@ -110,6 +112,7 @@ func (s *desktopService) toolManageMunicipalityRanking(rawArgs json.RawMessage) 
 	var args struct {
 		Action              string             `json:"action"`
 		Scope               string             `json:"scope"`
+		BaselineMode        string             `json:"baseline_mode"`
 		Region              string             `json:"region"`
 		Prefecture          string             `json:"prefecture"`
 		RangeKey            string             `json:"range_key"`
@@ -142,6 +145,7 @@ func (s *desktopService) toolManageMunicipalityRanking(rawArgs json.RawMessage) 
 		cur := s.deps.Ranking.Status().Config
 		cfg := analysis.RankingConfig{
 			Scope:               args.Scope,
+			BaselineMode:        args.BaselineMode,
 			Region:              args.Region,
 			Prefecture:          args.Prefecture,
 			RangeKey:            args.RangeKey,
@@ -480,6 +484,7 @@ func (s *desktopService) toolCompareMunicipalities(rawArgs json.RawMessage) tool
 		PenalizeExtremeCold *bool              `json:"penalize_extreme_cold"`
 		PenalizeHeavySnow   *bool              `json:"penalize_heavy_snow"`
 		RangeKey            string             `json:"range_key"`
+		BaselineMode        string             `json:"baseline_mode"`
 	}
 	if err := unmarshalArgs(rawArgs, &args); err != nil {
 		return toolErrorResult(fmt.Sprintf("invalid arguments: %v", err))
@@ -515,7 +520,8 @@ func (s *desktopService) toolCompareMunicipalities(rawArgs json.RawMessage) tool
 
 	hasWhatIf := len(args.Weights) > 0 || args.IdealTempC != nil ||
 		args.PenalizeExtremeHeat != nil || args.PenalizeExtremeCold != nil ||
-		args.PenalizeHeavySnow != nil || strings.TrimSpace(args.RangeKey) != ""
+		args.PenalizeHeavySnow != nil || strings.TrimSpace(args.RangeKey) != "" ||
+		strings.TrimSpace(args.BaselineMode) != ""
 
 	if !hasWhatIf {
 		return toolJSONResult(map[string]any{
@@ -542,6 +548,9 @@ func (s *desktopService) toolCompareMunicipalities(rawArgs json.RawMessage) tool
 	}
 	if strings.TrimSpace(args.RangeKey) != "" {
 		whatIfCfg.RangeKey = strings.TrimSpace(args.RangeKey)
+	}
+	if strings.TrimSpace(args.BaselineMode) != "" {
+		whatIfCfg.BaselineMode = strings.TrimSpace(args.BaselineMode)
 	}
 
 	whatIf := s.deps.Ranking.EvaluateSubset(whatIfCfg, targets)
