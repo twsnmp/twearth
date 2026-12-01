@@ -20,8 +20,8 @@
 - 🌦️ **Multi-Location Weather, Air Quality & Marine Monitoring** — Tracks surface pressure (with 3-hour change), temperature, humidity, CAPE, PM2.5, yellow dust, UV index, and marine SST / wave height / ocean currents—including El Niño / climate monitoring regions (`NINO.3`, `NINO.WEST`, `IOBW`).
 - 🌋 **Comprehensive Disaster & Hazard Watch** — Real-time WebSocket earthquake & tsunami feeds (P2PQuake) + USGS global quakes, JMA volcano alert levels & XML bulletins, LIDEN lightning proximity, JMA Kikikuru risk maps, MLIT river levels, and GSI disaster lore monuments.
 - ☀️ **Synoptic & Space Weather** — Visualizes synoptic isobars & H/L pressure centers, upper-air 250 hPa / 500 hPa winds, and NOAA SWPC planetary Kp-index & GOES X-ray solar flux.
-- 📊 **Correlation Analysis, Discovery & Regional Ranking** — Built-in statistical engine supporting lagged correlation, deseasonalization, differencing, robustness evaluation, automated correlation discovery, and Japan-wide municipality environmental ranking.
-- 🪟 **Multi-Window Desktop Workspace & Mobile UI** — Detach Charts, Synoptic, Marine, Events, Correlation, Discovery, and Ranking panels into independent windows with one-click tiling (Grid, Horizontal, Vertical, Cascade), plus a responsive tab layout for iOS/Android.
+- 📊 **Correlation Analysis, Discovery & 12-Factor Regional Ranking** — Built-in statistical engine supporting lagged correlation, deseasonalization, differencing, robustness evaluation, automated correlation discovery, and a 12-factor municipality safety & livability ranking (5 natural/disaster + 7 socioeconomic/safety factors) with dual baselines (Japan domestic / international), interactive radar charts, and multi-window synchronized ranking heatmaps.
+- 🪟 **Multi-Window Desktop Workspace & Mobile UI** — Detach Charts, Synoptic, Marine, Events, Correlation, Discovery, Ranking, and Ranking Heatmap panels into independent windows with one-click tiling (Grid, Horizontal, Vertical, Cascade) and cross-window map view sync, plus a responsive tab layout for iOS/Android.
 - 🤖 **AI Assistant & Local Embedded LLM (`tensai`)** — Ask natural-language questions about your environment data using an embedded local GGUF model (`tensai` with built-in Model Manager) or cloud/local LLMs (**Google Gemini**, **OpenRouter**, **OpenAI / Compatible**, **Anthropic Claude**, **Ollama**).
 - 🔌 **Local-Only MCP Server (25 Tools)** — Built-in Streamable HTTP MCP server (`127.0.0.1:18088`, disabled by default) exposing environmental summaries, disaster logs, correlation analysis, and municipality rankings to AI agents.
 - 💾 **Local-First Persistence & Auto-Update** — Embedded `bbolt` key-value store keeps all configuration, time-series history, and event logs locally; desktop builds support automatic updates via GitHub Releases.
@@ -64,9 +64,11 @@ twearth provides a unified main workspace on desktop with detachable multi-windo
 
 - **Correlation Analysis & Robustness**: Analyze relationships between environmental variables (e.g., pressure drops vs. lightning, SST vs. regional weather) with lag offsets, deseasonalization, differencing, and 4-mode robustness checks.
 - **Correlation Discovery**: Automatically scans combinations of metrics and locations to surface statistically notable correlations.
-- **Municipality Ranking**: Ranks and compares Japanese municipalities across environmental and hazard metrics.
+- **12-Factor Municipality Ranking & Radar Chart**: Ranks and compares municipalities across 12 safety and livability factors (climate, earthquakes, past disasters, disaster lore, volcano safety, ground stability, public safety/crime, traffic accidents, land/housing affordability, consumer prices, tax/fiscal soundness, and social/health insurance) using dual-baseline datasets (`Auto` / `Domestic` for 1,911 Japanese municipalities / `International` across 63 countries). Inspect individual scores with an interactive 12-axis radar chart.
+- **Multi-Window Ranking Heatmap**: Open one or more dedicated map heatmap windows from ranking results to visualize spatial score distributions by total score or individual factor, filter by min score / top-N, toggle basemaps (Standard / GSI Pale), synchronize pan & zoom across heatmap windows (`Sync View`), and click any municipality for a popup radar chart.
 
 ![Regional Ranking](images/screen_ranking_en.png)
+![Regional Ranking Heatmap](images/screen_ranking_heatmap_en.png)
 
 ### 6. AI Assistant & Local Model Manager
 ![AI Assistant](images/screen_ai_en.png)
@@ -99,6 +101,8 @@ twearth provides a unified main workspace on desktop with detachable multi-windo
 | **Lightning & Radar** | [JMA LIDEN / Nowcast / Kikikuru](https://www.jma.go.jp/) | Lightning strikes, precipitation radar, landslide/inundation/flood risk tiles |
 | **Rivers & Lore** | [MLIT](https://www.river.go.jp/) / [GSI](https://www.gsi.go.jp/) | River water levels, GSI base/hazard tiles, natural disaster lore monuments |
 | **Space Weather** | [NOAA SWPC](https://www.swpc.noaa.gov/) | Planetary Kp-index (1m) & GOES primary X-ray flux (6h) |
+| **Regional Ranking (Japan)** | [NPA](https://www.npa.go.jp/) / [MLIT](https://nlftp.mlit.go.jp/) / [MIC](https://www.soumu.go.jp/) / [MHLW](https://www.mhlw.go.jp/) / [SSDSE-A](https://www.nstac.go.jp/) | Embedded municipal crime, traffic accidents, land prices (`L01`), CPI regional index, fiscal soundness, and care/NHI insurance |
+| **Regional Ranking (Global)** | [World Bank](https://data.worldbank.org/) / [BIS](https://data.bis.org/) / [USGS](https://earthquake.usgs.gov/) | Global Vs30 ground stability, homicide & traffic rates, property prices (`WS_SPP`), PPP/CPI, tax revenue, and out-of-pocket health expenditure |
 
 ---
 
@@ -193,4 +197,5 @@ Configuration, cached time-series data, event logs, and the `bbolt` database are
 ## 📄 Specifications & License
 
 - Architecture & Design Specification: [SPEC.md](SPEC.md)
+- Ranking Data Update Guide: [docs/RANKING_DATA_UPDATE.md](docs/RANKING_DATA_UPDATE.md)
 - License: [Apache License 2.0](LICENSE)

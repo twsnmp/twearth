@@ -34,7 +34,7 @@ if [ -n "$VERSION_ARG" ]; then
 elif [ -n "${RELEASE_VERSION:-}" ]; then
   VERSION="$RELEASE_VERSION"
 else
-  VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.1.0")
+  VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.2.0")
 fi
 info "Build version: ${VERSION}"
 
