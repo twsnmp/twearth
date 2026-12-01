@@ -21,6 +21,7 @@
     getWindowInitialParams,
   } from "../stores/appState.svelte";
   import { i18nState, t } from "../i18n/index.svelte";
+  import { buildRadarGeometry, CANONICAL_FACTOR_ORDER, scoreTierClass } from "../rankingRadar";
 
   let mapEl: HTMLDivElement;
   let map: maplibregl.Map | null = null;
@@ -47,6 +48,70 @@
     const key = `ranking.factors.${factorId}`;
     const translated = t(key);
     return translated === key ? factorId : translated;
+  }
+
+  function buildPopupRadarSvg(item: RankingResultItem): string {
+    const scores = item.factorScores;
+    if (!scores) return "";
+
+    const orderedIds = [
+      ...CANONICAL_FACTOR_ORDER.filter((id) => scores[id]?.applicable),
+      ...Object.keys(scores)
+        .filter((id) => !(CANONICAL_FACTOR_ORDER as readonly string[]).includes(id) && scores[id]?.applicable)
+        .sort(),
+    ];
+
+    const radar = buildRadarGeometry(
+      orderedIds.map((id) => ({
+        id,
+        label: factorLabel(id),
+        score: scores[id]?.score ?? 0,
+      })),
+      { cx: 115, cy: 96, maxR: 60, labelR: 78 }
+    );
+    if (!radar) return "";
+
+    const titleText = escapeHtml(`${muniDisplayName(item)} — ${t("ranking.colBreakdown")}`);
+    const ringsHtml = radar.rings
+      .map((ring) => `<polygon class="rhm-radar-ring" points="${ring.points}"></polygon>`)
+      .join("");
+    const axesHtml = radar.axes
+      .map(
+        (axis) =>
+          `<line class="rhm-radar-axis" x1="${radar.cx}" y1="${radar.cy}" x2="${axis.axisX.toFixed(1)}" y2="${axis.axisY.toFixed(1)}"></line>`
+      )
+      .join("");
+    const nodesHtml = radar.axes
+      .map((axis) => {
+        const tip = escapeHtml(`${axis.abbr} ${axis.label}: ${axis.score.toFixed(1)}`);
+        const cls = scoreTierClass(axis.score);
+        return `<g class="rhm-radar-node">
+          <title>${tip}</title>
+          <circle class="rhm-radar-dot ${cls}" cx="${axis.x.toFixed(1)}" cy="${axis.y.toFixed(1)}" r="3"></circle>
+          <text class="rhm-radar-label" x="${axis.lx.toFixed(1)}" y="${axis.ly.toFixed(1)}" text-anchor="${axis.textAnchor}" dominant-baseline="central">${escapeHtml(axis.abbr)}</text>
+        </g>`;
+      })
+      .join("");
+
+    const legendHtml = radar.axes
+      .map((axis) => {
+        const cls = scoreTierClass(axis.score);
+        return `<div class="rhm-leg-item" title="${escapeHtml(`${axis.abbr}: ${axis.label} (${axis.score.toFixed(1)})`)}">
+          <span class="rhm-leg-tag">${escapeHtml(axis.abbr)}</span>
+          <span class="rhm-leg-name">${escapeHtml(axis.label)}</span>
+          <span class="rhm-leg-score ${cls}">${axis.score.toFixed(0)}</span>
+        </div>`;
+      })
+      .join("");
+
+    return `<svg class="rhm-radar-svg" viewBox="0 0 230 192" role="img" aria-label="${titleText}">
+      <title>${titleText}</title>
+      ${ringsHtml}
+      ${axesHtml}
+      <polygon class="rhm-radar-area" points="${radar.polygonPoints}"></polygon>
+      ${nodesHtml}
+    </svg>
+    <div class="rhm-radar-legend">${legendHtml}</div>`;
   }
 
   function muniDisplayName(item: RankingResultItem): string {
@@ -405,10 +470,12 @@
     map.on("click", "ranking-points", (e) => {
       const f = e.features?.[0];
       if (!f || !map) return;
-      const p = f.properties as { name?: string; rank?: number; score?: number; totalScore?: number };
+      const p = f.properties as { id?: string; name?: string; rank?: number; score?: number; totalScore?: number };
       const coords = (f.geometry as GeoJSON.Point).coordinates as [number, number];
       const metricName = selectedMetric === "total" ? t("ranking.heatmap.totalScore") : factorLabel(selectedMetric);
-      new maplibregl.Popup({ closeButton: true, maxWidth: "280px" })
+      const item = p.id ? snapshot?.items?.find((it) => it.municipality?.id === p.id) : undefined;
+      const radarSvg = item ? buildPopupRadarSvg(item) : "";
+      new maplibregl.Popup({ closeButton: true, maxWidth: "310px" })
         .setLngLat(coords)
         .setHTML(
           `<div class="rhm-popup">
@@ -419,6 +486,7 @@
                 ? `<div class="rhm-pop-row">${escapeHtml(t("ranking.heatmap.totalScore"))}: <strong>${escapeHtml(String(p.totalScore ?? 0))}</strong></div>`
                 : ""
             }
+            ${radarSvg}
           </div>`
         )
         .addTo(map);
@@ -740,5 +808,103 @@
   :global(.rhm-pop-title) {
     font-weight: 700;
     margin-bottom: 4px;
+  }
+
+  :global(.rhm-radar-svg) {
+    display: block;
+    width: 220px;
+    height: auto;
+    margin: 6px auto 0;
+  }
+
+  :global(.rhm-radar-ring) {
+    fill: none;
+    stroke: rgba(15, 23, 42, 0.16);
+    stroke-width: 1;
+  }
+
+  :global(.rhm-radar-axis) {
+    stroke: rgba(15, 23, 42, 0.16);
+    stroke-width: 1;
+  }
+
+  :global(.rhm-radar-area) {
+    fill: rgba(2, 132, 199, 0.22);
+    stroke: #0284c7;
+    stroke-width: 1.75;
+    stroke-linejoin: round;
+  }
+
+  :global(.rhm-radar-dot) {
+    stroke: #ffffff;
+    stroke-width: 1.25;
+  }
+  :global(.rhm-radar-dot.score-high) {
+    fill: #16a34a;
+  }
+  :global(.rhm-radar-dot.score-mid) {
+    fill: #d97706;
+  }
+  :global(.rhm-radar-dot.score-low) {
+    fill: #e11d48;
+  }
+
+  :global(.rhm-radar-label) {
+    fill: #334155;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  :global(.rhm-radar-legend) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 8px;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(15, 23, 42, 0.12);
+    font-size: 10px;
+  }
+
+  :global(.rhm-leg-item) {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  :global(.rhm-leg-tag) {
+    flex-shrink: 0;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: rgba(2, 132, 199, 0.12);
+    color: #0369a1;
+    font-weight: 700;
+    font-size: 9.5px;
+    line-height: 1.4;
+  }
+
+  :global(.rhm-leg-name) {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #334155;
+  }
+
+  :global(.rhm-leg-score) {
+    flex-shrink: 0;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  :global(.rhm-leg-score.score-high) {
+    color: #15803d;
+  }
+  :global(.rhm-leg-score.score-mid) {
+    color: #b45309;
+  }
+  :global(.rhm-leg-score.score-low) {
+    color: #be123c;
   }
 </style>

@@ -19,6 +19,7 @@
     searchCities,
   } from "../stores/appState.svelte";
   import { i18nState, locDisplayName, t } from "../i18n/index.svelte";
+  import { buildRadarGeometry, factorAbbr } from "../rankingRadar";
 
   type SortMode = string;
   type TableSortColumn =
@@ -263,10 +264,6 @@
     sortDir = "desc";
   }
 
-  function factorAbbr(factorId: string): string {
-    return factorId.slice(0, 2).toUpperCase();
-  }
-
   function factorLabel(factorId: string): string {
     const key = `ranking.factors.${factorId}`;
     const val = t(key);
@@ -278,54 +275,13 @@
   const radarData = $derived.by(() => {
     if (!selectedItem) return null;
     const applicable = factorList
-      .map((f) => ({ f, fs: selectedItem?.factorScores?.[f.id] }))
-      .filter((entry): entry is { f: RankingFactorDescriptor; fs: NonNullable<typeof entry.fs> } =>
-        Boolean(entry.fs && entry.fs.applicable)
-      );
-    if (applicable.length < 3) return null;
-
-    const cx = 130;
-    const cy = 110;
-    const maxR = 72;
-    const labelR = 92;
-    const n = applicable.length;
-
-    const axes = applicable.map(({ f, fs }, i) => {
-      const angle = -Math.PI / 2 + (2 * Math.PI * i) / n;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      const clamped = Math.max(0, Math.min(100, fs.score));
-      const r = (clamped / 100) * maxR;
-      const textAnchor = Math.abs(cos) < 0.2 ? "middle" : cos > 0 ? "start" : "end";
-      return {
+      .filter((f) => selectedItem?.factorScores?.[f.id]?.applicable)
+      .map((f) => ({
         id: f.id,
-        abbr: factorAbbr(f.id),
         label: factorLabel(f.id),
-        score: fs.score,
-        x: cx + r * cos,
-        y: cy + r * sin,
-        axisX: cx + maxR * cos,
-        axisY: cy + maxR * sin,
-        lx: cx + labelR * cos,
-        ly: cy + labelR * sin,
-        textAnchor,
-      };
-    });
-
-    const rings = [25, 50, 75, 100].map((pct) => {
-      const r = (pct / 100) * maxR;
-      const points = axes
-        .map((_, i) => {
-          const angle = -Math.PI / 2 + (2 * Math.PI * i) / n;
-          return `${(cx + r * Math.cos(angle)).toFixed(1)},${(cy + r * Math.sin(angle)).toFixed(1)}`;
-        })
-        .join(" ");
-      return { pct, points, labelY: cy - r };
-    });
-
-    const polygonPoints = axes.map((a) => `${a.x.toFixed(1)},${a.y.toFixed(1)}`).join(" ");
-
-    return { cx, cy, axes, rings, polygonPoints };
+        score: selectedItem?.factorScores?.[f.id]?.score ?? 0,
+      }));
+    return buildRadarGeometry(applicable);
   });
 
   function regionLabel(reg: string): string {
