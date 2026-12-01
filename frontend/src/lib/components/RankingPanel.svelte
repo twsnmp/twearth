@@ -263,11 +263,70 @@
     sortDir = "desc";
   }
 
+  function factorAbbr(factorId: string): string {
+    return factorId.slice(0, 2).toUpperCase();
+  }
+
   function factorLabel(factorId: string): string {
     const key = `ranking.factors.${factorId}`;
     const val = t(key);
     return val === key ? factorId : val;
   }
+
+  let hoveredRadarId = $state<string | null>(null);
+
+  const radarData = $derived.by(() => {
+    if (!selectedItem) return null;
+    const applicable = factorList
+      .map((f) => ({ f, fs: selectedItem?.factorScores?.[f.id] }))
+      .filter((entry): entry is { f: RankingFactorDescriptor; fs: NonNullable<typeof entry.fs> } =>
+        Boolean(entry.fs && entry.fs.applicable)
+      );
+    if (applicable.length < 3) return null;
+
+    const cx = 130;
+    const cy = 110;
+    const maxR = 72;
+    const labelR = 92;
+    const n = applicable.length;
+
+    const axes = applicable.map(({ f, fs }, i) => {
+      const angle = -Math.PI / 2 + (2 * Math.PI * i) / n;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const clamped = Math.max(0, Math.min(100, fs.score));
+      const r = (clamped / 100) * maxR;
+      const textAnchor = Math.abs(cos) < 0.2 ? "middle" : cos > 0 ? "start" : "end";
+      return {
+        id: f.id,
+        abbr: factorAbbr(f.id),
+        label: factorLabel(f.id),
+        score: fs.score,
+        x: cx + r * cos,
+        y: cy + r * sin,
+        axisX: cx + maxR * cos,
+        axisY: cy + maxR * sin,
+        lx: cx + labelR * cos,
+        ly: cy + labelR * sin,
+        textAnchor,
+      };
+    });
+
+    const rings = [25, 50, 75, 100].map((pct) => {
+      const r = (pct / 100) * maxR;
+      const points = axes
+        .map((_, i) => {
+          const angle = -Math.PI / 2 + (2 * Math.PI * i) / n;
+          return `${(cx + r * Math.cos(angle)).toFixed(1)},${(cy + r * Math.sin(angle)).toFixed(1)}`;
+        })
+        .join(" ");
+      return { pct, points, labelY: cy - r };
+    });
+
+    const polygonPoints = axes.map((a) => `${a.x.toFixed(1)},${a.y.toFixed(1)}`).join(" ");
+
+    return { cx, cy, axes, rings, polygonPoints };
+  });
 
   function regionLabel(reg: string): string {
     const key = `ranking.regions.${reg}`;
@@ -1058,18 +1117,6 @@
       </div>
     </section>
 
-    {#if items.length > 0}
-      <div class="breakdown-legend">
-        <span class="legend-title">{t("ranking.breakdownLegendLabel")}</span>
-        {#each factorList as f (f.id)}
-          <span class="legend-item">
-            <span class="legend-tag">{f.id.slice(0, 2).toUpperCase()}</span>
-            <span>{factorLabel(f.id)}</span>
-          </span>
-        {/each}
-      </div>
-    {/if}
-
     <div class="content-split" class:has-detail={selectedItem !== null}>
       <div class="table-wrap" role="region" aria-labelledby="ranking-table-caption">
         {#if filteredItems.length === 0}
@@ -1110,7 +1157,6 @@
                     <span class="sort-indicator" aria-hidden="true"></span>
                   </button>
                 </th>
-                <th scope="col">{t("ranking.colBreakdown")}</th>
                 <th
                   scope="col"
                   aria-sort={sortCol === "meanTemp" ? (sortDir === "asc" ? "ascending" : "descending") : undefined}
@@ -1170,22 +1216,6 @@
                     <div class="muni-sub">
                       {formatMuniSub(item.municipality)}
                       <span class="coord-text">({item.municipality.latitude.toFixed(2)}, {item.municipality.longitude.toFixed(2)})</span>
-                    </div>
-                  </td>
-                  <td>
-                    <div class="factor-bars">
-                      {#each factorList as f (f.id)}
-                        {@const fs = item.factorScores?.[f.id]}
-                        {#if fs && fs.applicable}
-                          <div class="mini-bar-item" title="{factorLabel(f.id)}: {fs.score.toFixed(1)}">
-                            <span class="f-tag">{f.id.slice(0, 2).toUpperCase()}</span>
-                            <div class="f-track">
-                              <div class="f-fill {scoreClass(fs.score)}" style="width: {Math.min(100, Math.max(4, fs.score))}%"></div>
-                            </div>
-                            <span class="f-num">{fs.score.toFixed(0)}</span>
-                          </div>
-                        {/if}
-                      {/each}
                     </div>
                   </td>
                   <td>
@@ -1264,13 +1294,79 @@
             </button>
           </div>
 
+          {#if radarData}
+            {@const hoveredAxis = radarData.axes.find((a) => a.id === hoveredRadarId)}
+            <div class="detail-radar-card">
+              <div class="radar-head">
+                <span class="radar-title">{t("ranking.colBreakdown")}</span>
+                {#if hoveredAxis}
+                  <span class="radar-hover-val">
+                    {hoveredAxis.abbr} · {hoveredAxis.label}: <strong>{hoveredAxis.score.toFixed(1)}</strong>
+                  </span>
+                {/if}
+              </div>
+              <svg
+                class="radar-svg"
+                viewBox="0 0 260 220"
+                role="img"
+                aria-label="{formatMuniName(selectedItem.municipality)} {t('ranking.colBreakdown')}"
+              >
+                <title>{formatMuniName(selectedItem.municipality)} — {t("ranking.colBreakdown")}</title>
+                {#each radarData.rings as ring (ring.pct)}
+                  <polygon class="radar-ring" points={ring.points} />
+                {/each}
+                {#each radarData.axes as axis (axis.id)}
+                  <line
+                    class="radar-axis"
+                    x1={radarData.cx}
+                    y1={radarData.cy}
+                    x2={axis.axisX}
+                    y2={axis.axisY}
+                  />
+                {/each}
+                <polygon class="radar-area" points={radarData.polygonPoints} />
+                {#each radarData.axes as axis (axis.id)}
+                  <g
+                    class="radar-node"
+                    role="img"
+                    aria-label="{axis.abbr} {axis.label}: {axis.score.toFixed(1)}"
+                    onmouseenter={() => (hoveredRadarId = axis.id)}
+                    onmouseleave={() => (hoveredRadarId = null)}
+                  >
+                    <title>{axis.abbr} {axis.label}: {axis.score.toFixed(1)}</title>
+                    <circle
+                      class="radar-dot {scoreClass(axis.score)}"
+                      class:active={hoveredRadarId === axis.id}
+                      cx={axis.x}
+                      cy={axis.y}
+                      r={hoveredRadarId === axis.id ? 4.5 : 3}
+                    />
+                    <text
+                      class="radar-label"
+                      class:active={hoveredRadarId === axis.id}
+                      x={axis.lx}
+                      y={axis.ly}
+                      text-anchor={axis.textAnchor}
+                      dominant-baseline="central"
+                    >
+                      {axis.abbr}
+                    </text>
+                  </g>
+                {/each}
+              </svg>
+            </div>
+          {/if}
+
           <div class="detail-factors">
             {#each factorList as f (f.id)}
               {@const fs = selectedItem.factorScores?.[f.id]}
               {#if fs}
                 <div class="detail-factor-card">
                   <div class="df-head">
-                    <span class="df-title">{factorLabel(f.id)}</span>
+                    <span class="df-title-wrap">
+                      <span class="df-tag">{factorAbbr(f.id)}</span>
+                      <span class="df-title">{factorLabel(f.id)}</span>
+                    </span>
                     {#if fs.applicable}
                       <span class="score-pill {scoreClass(fs.score)}">{fs.score.toFixed(1)}</span>
                     {:else}
@@ -1734,40 +1830,6 @@
     white-space: nowrap;
   }
 
-  .breakdown-legend {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    padding: 6px 10px;
-    background: rgba(30, 41, 59, 0.45);
-    border: 1px solid rgba(148, 163, 184, 0.14);
-    border-radius: 7px;
-    font-size: 11px;
-    color: #cbd5e1;
-  }
-
-  .legend-title {
-    color: #94a3b8;
-    font-weight: 600;
-  }
-
-  .legend-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-
-  .legend-tag {
-    display: inline-block;
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: rgba(56, 189, 248, 0.14);
-    color: #7dd3fc;
-    font-weight: 700;
-    font-size: 10px;
-  }
-
   .rank-table th {
     position: sticky;
     top: 0;
@@ -1919,23 +1981,6 @@
     font-size: 10px;
   }
 
-  .factor-bars {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 140px;
-  }
-  .mini-bar-item {
-    display: grid;
-    grid-template-columns: 22px 1fr 24px;
-    align-items: center;
-    gap: 4px;
-    font-size: 10px;
-  }
-  .f-tag {
-    color: #94a3b8;
-    font-weight: 600;
-  }
   .f-track {
     height: 5px;
     background: rgba(15, 23, 42, 0.9);
@@ -1958,11 +2003,6 @@
   }
   .f-fill.score-low {
     background: #f43f5e;
-  }
-  .f-num {
-    text-align: right;
-    color: #cbd5e1;
-    font-variant-numeric: tabular-nums;
   }
 
   .cell-primary {
@@ -2033,6 +2073,98 @@
     border-bottom: 1px solid rgba(148, 163, 184, 0.15);
   }
 
+  .detail-radar-card {
+    padding: 8px 10px 6px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 8px;
+  }
+
+  .radar-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    min-height: 18px;
+    margin-bottom: 2px;
+  }
+
+  .radar-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: #94a3b8;
+  }
+
+  .radar-hover-val {
+    font-size: 10.5px;
+    color: #cbd5e1;
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .radar-hover-val strong {
+    color: #38bdf8;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .radar-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .radar-ring {
+    fill: none;
+    stroke: rgba(148, 163, 184, 0.18);
+    stroke-width: 1;
+  }
+
+  .radar-axis {
+    stroke: rgba(148, 163, 184, 0.18);
+    stroke-width: 1;
+  }
+
+  .radar-area {
+    fill: rgba(56, 189, 248, 0.22);
+    stroke: #38bdf8;
+    stroke-width: 1.75;
+    stroke-linejoin: round;
+  }
+
+  .radar-node {
+    cursor: pointer;
+  }
+
+  .radar-dot {
+    stroke: #0f172a;
+    stroke-width: 1.25;
+  }
+  .radar-dot.score-high {
+    fill: #4ade80;
+  }
+  .radar-dot.score-mid {
+    fill: #fbbf24;
+  }
+  .radar-dot.score-low {
+    fill: #fda4af;
+  }
+  .radar-dot.active {
+    stroke: #f8fafc;
+    stroke-width: 1.5;
+  }
+
+  .radar-label {
+    fill: #94a3b8;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .radar-label.active {
+    fill: #7dd3fc;
+  }
+
   .detail-factors {
     display: flex;
     flex-direction: column;
@@ -2050,8 +2182,28 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 6px;
     font-size: 12px;
     font-weight: 600;
+  }
+
+  .df-title-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .df-tag {
+    flex-shrink: 0;
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(56, 189, 248, 0.14);
+    color: #7dd3fc;
+    font-weight: 700;
+    font-size: 10px;
+    letter-spacing: 0.02em;
   }
 
   .df-list {
