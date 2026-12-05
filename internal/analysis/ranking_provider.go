@@ -48,9 +48,11 @@ type RankingEvalContext struct {
 	Quakes       []store.QuakeRecord
 	Disasters    []store.DisasterRecord
 	Lore         []store.DisasterLoreRecord
-	Volcanoes    []collector.VolcanoInfo
-	Rivers       []store.RiverTimeSeriesPoint
-	ClimateMap   map[string]store.MunicipalityClimateStats
+	Volcanoes         []collector.VolcanoInfo
+	Rivers            []store.RiverTimeSeriesPoint
+	NuclearFacilities []store.NuclearFacility
+	DefenseFacilities []store.DefenseFacility
+	ClimateMap        map[string]store.MunicipalityClimateStats
 	AnchorPoints []climateAnchorPoint
 
 	quakeGrid    map[gridCellKey][]int
@@ -94,6 +96,9 @@ func init() {
 	RegisterRankingFactor(priceFactorProvider{})
 	RegisterRankingFactor(taxFactorProvider{})
 	RegisterRankingFactor(insuranceFactorProvider{})
+	RegisterRankingFactor(nuclearFactorProvider{})
+	RegisterRankingFactor(radiationFactorProvider{})
+	RegisterRankingFactor(defenseFactorProvider{})
 }
 
 // RegisterRankingFactor registers a RankingFactorProvider. If a provider with the same ID exists, it is replaced.

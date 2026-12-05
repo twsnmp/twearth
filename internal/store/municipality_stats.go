@@ -23,6 +23,12 @@ var embeddedStatsIntlGz []byte
 //go:embed data/municipality_stats_meta.json
 var embeddedStatsMetaJSON []byte
 
+//go:embed data/nuclear_facilities.json.gz
+var embeddedNuclearFacilitiesGz []byte
+
+//go:embed data/jp_defense_facilities.json.gz
+var embeddedDefenseFacilitiesGz []byte
+
 // JapanMunicipalityStats holds embedded official safety and livability metrics for a Japanese municipality or prefecture.
 type JapanMunicipalityStats struct {
 	JISCode              string   `json:"jisCode"`
@@ -58,6 +64,7 @@ type JapanMunicipalityStats struct {
 	CareInsuranceMonthly *float64 `json:"careInsuranceMonthly,omitempty"`
 	NHIStdIndex          *float64 `json:"nhiStdIndex,omitempty"`
 	NHIStdAmount         *float64 `json:"nhiStdAmount,omitempty"`
+	RadiationUSvH        *float64 `json:"radiationUSvH,omitempty"`
 }
 
 // IntlCountryStats holds international open-data baseline metrics keyed by ISO 3166-1 alpha-3 country code.
@@ -98,37 +105,79 @@ type jpStatsBundle struct {
 type intlStatsBundle struct {
 	Countries map[string]IntlCountryStats `json:"countries"`
 	Vs30      map[string]float64          `json:"vs30"`
+	Radiation map[string]float64          `json:"radiation"`
+}
+
+// NuclearFacility represents a nuclear power plant or fuel-cycle facility.
+type NuclearFacility struct {
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	NameEn     string  `json:"nameEn"`
+	Country    string  `json:"country"`
+	Latitude   float64 `json:"latitude"`
+	Longitude  float64 `json:"longitude"`
+	CapacityMW float64 `json:"capacityMw"`
+	Category   string  `json:"category"` // "power_plant" | "fuel_cycle" | "research_prototype"
+	Status     string  `json:"status"`   // "active_or_suspended" | "decommissioning" | "under_construction"
+}
+
+// DefenseFacility represents a published JSDF garrison/base or USFJ facility in Japan.
+type DefenseFacility struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	NameEn    string  `json:"nameEn"`
+	Branch    string  `json:"branch"` // "gsdf" | "msdf" | "asdf" | "usfj"
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
 }
 
 var (
-	statsLoadOnce sync.Once
-	jpStatsData   jpStatsBundle
-	intlStatsData intlStatsBundle
-	statsMeta     MunicipalityStatsMeta
+	statsLoadOnce     sync.Once
+	jpStatsData       jpStatsBundle
+	intlStatsData     intlStatsBundle
+	statsMeta         MunicipalityStatsMeta
+	nuclearFacilities []NuclearFacility
+	defenseFacilities []DefenseFacility
 )
+
+func decodeGzipJSON(raw []byte, dst any) {
+	if len(raw) == 0 {
+		return
+	}
+	if gr, err := gzip.NewReader(bytes.NewReader(raw)); err == nil {
+		if b, err := io.ReadAll(gr); err == nil {
+			_ = json.Unmarshal(b, dst)
+		}
+		_ = gr.Close()
+	}
+}
 
 func loadEmbeddedStats() {
 	statsLoadOnce.Do(func() {
-		if len(embeddedStatsJPGz) > 0 {
-			if gr, err := gzip.NewReader(bytes.NewReader(embeddedStatsJPGz)); err == nil {
-				if raw, err := io.ReadAll(gr); err == nil {
-					_ = json.Unmarshal(raw, &jpStatsData)
-				}
-				_ = gr.Close()
-			}
-		}
-		if len(embeddedStatsIntlGz) > 0 {
-			if gr, err := gzip.NewReader(bytes.NewReader(embeddedStatsIntlGz)); err == nil {
-				if raw, err := io.ReadAll(gr); err == nil {
-					_ = json.Unmarshal(raw, &intlStatsData)
-				}
-				_ = gr.Close()
-			}
-		}
+		decodeGzipJSON(embeddedStatsJPGz, &jpStatsData)
+		decodeGzipJSON(embeddedStatsIntlGz, &intlStatsData)
+		decodeGzipJSON(embeddedNuclearFacilitiesGz, &nuclearFacilities)
+		decodeGzipJSON(embeddedDefenseFacilitiesGz, &defenseFacilities)
 		if len(embeddedStatsMetaJSON) > 0 {
 			_ = json.Unmarshal(embeddedStatsMetaJSON, &statsMeta)
 		}
 	})
+}
+
+// NuclearFacilities returns the embedded list of global nuclear power plants and Japanese nuclear facilities.
+func NuclearFacilities() []NuclearFacility {
+	loadEmbeddedStats()
+	out := make([]NuclearFacility, len(nuclearFacilities))
+	copy(out, nuclearFacilities)
+	return out
+}
+
+// JapanDefenseFacilities returns the embedded list of JSDF garrisons/bases and major USFJ facilities in Japan.
+func JapanDefenseFacilities() []DefenseFacility {
+	loadEmbeddedStats()
+	out := make([]DefenseFacility, len(defenseFacilities))
+	copy(out, defenseFacilities)
+	return out
 }
 
 // GetMunicipalityStatsMeta returns provenance and freshness metadata for the embedded datasets.
@@ -231,6 +280,9 @@ func mergeJPStats(dst *JapanMunicipalityStats, src JapanMunicipalityStats) {
 	if dst.NHIStdAmount == nil {
 		dst.NHIStdAmount = src.NHIStdAmount
 	}
+	if dst.RadiationUSvH == nil {
+		dst.RadiationUSvH = src.RadiationUSvH
+	}
 }
 
 // ResolveJapanStats resolves domestic statistics with 3-tier JIS fallback:
@@ -323,6 +375,20 @@ func ResolveIntlStats(m MunicipalityEntry) (IntlCountryStats, float64, bool) {
 		}
 	}
 	return st, vs30, ok || vs30 > 0
+}
+
+// ResolveIntlRadiation resolves ambient radiation dose rate (uSv/h) for international baseline comparison.
+func ResolveIntlRadiation(m MunicipalityEntry) (float64, bool) {
+	loadEmbeddedStats()
+	if v, ok := intlStatsData.Radiation[m.ID]; ok && v > 0 {
+		return v, true
+	}
+	if m.Group == "japan" {
+		if jp, _, jpOK := ResolveJapanStats(m); jpOK && jp.RadiationUSvH != nil && *jp.RadiationUSvH > 0 {
+			return *jp.RadiationUSvH, true
+		}
+	}
+	return 0, false
 }
 
 func countryEnToISO3Fallback(c string) string {

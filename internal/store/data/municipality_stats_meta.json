@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-30T21:04:18Z",
+  "updatedAt": "2026-12-05T00:07:52Z",
   "japanCount": 1911,
   "intlCountriesCount": 63,
   "intlVs30Count": 1856,
@@ -32,6 +32,18 @@
       "insurance": {
         "name": "厚生労働省 第9期介護保険料 / 国保地域差分析",
         "year": "2024 / H29"
+      },
+      "nuclear": {
+        "name": "WRI Global Power Plant Database / 原子力規制委員会公表施設",
+        "year": "2024"
+      },
+      "radiation": {
+        "name": "原子力規制委員会 環境放射能・放射線データベース (ENVRADDB)",
+        "year": "2023-2024"
+      },
+      "defense": {
+        "name": "防衛省・各自衛隊駐屯地・基地 / 在日米軍施設一覧",
+        "year": "2024"
       }
     },
     "international": {
@@ -62,6 +74,14 @@
       "insurance": {
         "name": "World Bank / WHO Out-of-Pocket Health Exp. (SH.XPD.OOPC.CH.ZS)",
         "year": "2023"
+      },
+      "nuclear": {
+        "name": "WRI Global Power Plant Database (Nuclear)",
+        "year": "2021-2024"
+      },
+      "radiation": {
+        "name": "Safecast Open Radiation Data (CC0)",
+        "year": "2024"
       }
     }
   }

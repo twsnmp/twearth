@@ -710,9 +710,11 @@ func (m *RankingManager) buildEvalContext(cfg RankingConfig, targets []store.Mun
 		Quakes:       quakes,
 		Disasters:    disasters,
 		Lore:         lore,
-		Volcanoes:    volcanoes,
-		Rivers:       rivers,
-		ClimateMap:   climateMap,
+		Volcanoes:         volcanoes,
+		Rivers:            rivers,
+		NuclearFacilities: store.NuclearFacilities(),
+		DefenseFacilities: store.JapanDefenseFacilities(),
+		ClimateMap:        climateMap,
 		AnchorPoints: anchors,
 	}
 	evalCtx.buildSpatialGrids()

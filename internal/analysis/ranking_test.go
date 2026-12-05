@@ -208,7 +208,7 @@ func TestDualBaseline12Factors(t *testing.T) {
 		if r.BaselineMode != "domestic" {
 			t.Fatalf("expected domestic baselineMode, got %q", r.BaselineMode)
 		}
-		for _, fid := range []string{"ground", "crime", "accident", "land", "price", "tax", "insurance", "lore"} {
+		for _, fid := range []string{"ground", "crime", "accident", "land", "price", "tax", "insurance", "lore", "nuclear", "radiation", "defense"} {
 			fs, exists := r.FactorScores[fid]
 			if !exists || !fs.Applicable {
 				t.Fatalf("expected %s to be applicable for %s in domestic mode, got %+v", fid, r.Municipality.ID, fs)
@@ -230,7 +230,10 @@ func TestDualBaseline12Factors(t *testing.T) {
 		if r.FactorScores["lore"].Applicable {
 			t.Fatalf("expected lore to be non-applicable in international mode")
 		}
-		for _, fid := range []string{"ground", "crime", "accident", "land", "price", "tax", "insurance"} {
+		if r.FactorScores["defense"].Applicable {
+			t.Fatalf("expected defense to be non-applicable in international mode")
+		}
+		for _, fid := range []string{"ground", "crime", "accident", "land", "price", "tax", "insurance", "nuclear", "radiation"} {
 			fs, exists := r.FactorScores[fid]
 			if !exists || !fs.Applicable {
 				t.Fatalf("expected %s to be applicable for %s in international mode, got %+v", fid, r.Municipality.ID, fs)
@@ -325,5 +328,71 @@ func TestEnglishRankingSummariesAndLegacyCacheRefresh(t *testing.T) {
 	}
 	if len(loaded) != 1 || loaded[0].Municipality.NameEn != "Wake-cho" {
 		t.Fatalf("expected ListResults to refresh builtin NameEn to Wake-cho, got %+v", loaded)
+	}
+}
+
+func TestSecurityAndRadiationFactors(t *testing.T) {
+	if nucs := store.NuclearFacilities(); len(nucs) < 150 {
+		t.Fatalf("expected embedded nuclear facilities >= 150, got %d", len(nucs))
+	}
+	if defs := store.JapanDefenseFacilities(); len(defs) < 100 {
+		t.Fatalf("expected embedded Japan defense facilities >= 100, got %d", len(defs))
+	}
+
+	mgr := NewRankingManager(nil, nil, nil, nil, nil)
+	rokkasho := store.MunicipalityEntry{
+		ID:        "custom-rokkasho",
+		Name:      "六ヶ所村",
+		NameEn:    "Rokkasho",
+		Group:     "japan",
+		JISCode:   "02411",
+		PrefCode:  "02",
+		Latitude:  40.958,
+		Longitude: 141.329,
+	}
+	chiyoda, ok := store.GetBuiltinMunicipality("jp-13-001")
+	if !ok {
+		t.Fatalf("expected jp-13-001 in builtin catalog")
+	}
+
+	cfg := defaultRankingConfig()
+	for _, fid := range []string{"nuclear", "radiation", "defense"} {
+		if cfg.Weights[fid] != 0 {
+			t.Fatalf("expected default weight 0 for %s, got %v", fid, cfg.Weights[fid])
+		}
+	}
+
+	res := mgr.EvaluateSubset(cfg, []store.MunicipalityEntry{rokkasho, chiyoda})
+	if len(res) != 2 {
+		t.Fatalf("expected 2 results, got %d", len(res))
+	}
+	var rokScore, chiScore RankingResultItem
+	for _, r := range res {
+		if r.Municipality.ID == rokkasho.ID {
+			rokScore = r
+		} else {
+			chiScore = r
+		}
+	}
+	if rokScore.FactorScores["nuclear"].Score >= chiScore.FactorScores["nuclear"].Score {
+		t.Fatalf("expected Rokkasho nuclear score (%.1f) < Chiyoda nuclear score (%.1f)",
+			rokScore.FactorScores["nuclear"].Score, chiScore.FactorScores["nuclear"].Score)
+	}
+	if rokScore.FactorScores["nuclear"].Metrics["nearestNuclearKm"] > 10 {
+		t.Fatalf("expected Rokkasho nearest nuclear distance <= 10km, got %.1f",
+			rokScore.FactorScores["nuclear"].Metrics["nearestNuclearKm"])
+	}
+
+	shibetsu, ok := store.GetBuiltinMunicipality("jp-01-030")
+	if !ok {
+		t.Fatalf("expected jp-01-030 (Shibetsu) in builtin catalog")
+	}
+	shibRes := mgr.EvaluateSubset(cfg, []store.MunicipalityEntry{shibetsu})
+	if len(shibRes) != 1 {
+		t.Fatalf("expected 1 result for Shibetsu, got %d", len(shibRes))
+	}
+	defScore := shibRes[0].FactorScores["defense"]
+	if !defScore.Applicable || defScore.Metrics["nearestDefenseKm"] > 30.0 {
+		t.Fatalf("expected Shibetsu nearest defense facility (Nayoro Garrison) within 30km, got %+v", defScore)
 	}
 }

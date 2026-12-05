@@ -78,6 +78,9 @@
         price: 10,
         tax: 10,
         insurance: 10,
+        nuclear: 0,
+        radiation: 0,
+        defense: 0,
       },
       idealTempC: 16,
       penalizeExtremeHeat: true,
@@ -122,6 +125,9 @@
     price: 10,
     tax: 10,
     insurance: 10,
+    nuclear: 0,
+    radiation: 0,
+    defense: 0,
   });
   let idealTempC = $state(16.0);
   let penalizeExtremeHeat = $state(true);

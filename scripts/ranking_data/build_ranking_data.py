@@ -56,11 +56,17 @@ def main() -> None:
     mhlw_care = parse_mhlw_care(CACHE / "mhlw_care_9th.xlsx", name_to_jis)
     mhlw_nhi = parse_mhlw_nhi(CACHE / "mhlw_nhi_h29.xlsx", name_to_jis)
 
+    envraddb_path = CACHE / "envraddb_mp.json"
+    envraddb = json.loads(envraddb_path.read_text(encoding="utf-8")) if envraddb_path.exists() else {}
+    rad_by_jis: dict[str, float] = envraddb.get("byJis", {})
+    rad_by_pref: dict[str, float] = envraddb.get("byPref", {})
+
     print(
         f"Parsed counts: ssdse={len(ssdse)}, jshis={len(jshis_by_id)}, "
         f"traffic={len(npa_traffic)}, crime_pref={len(npa_crime_pref)}, "
         f"l01={len(mlit_l01)}, cpi_pref={len(cpi_pref)}, cpi_city={len(cpi_city)}, "
-        f"fiscal={len(mic_fiscal)}, care={len(mhlw_care)}, nhi={len(mhlw_nhi)}"
+        f"fiscal={len(mic_fiscal)}, care={len(mhlw_care)}, nhi={len(mhlw_nhi)}, "
+        f"rad_jis={len(rad_by_jis)}, rad_pref={len(rad_by_pref)}"
     )
 
     # Note: NPA honhyo_2025.csv uses NPA police prefecture codes (e.g. 10=Hokkaido, 30=Tokyo? Let's verify!)
@@ -108,6 +114,8 @@ def main() -> None:
             rec.update(mhlw_care[jis])
         if jis in mhlw_nhi:
             rec.update(mhlw_nhi[jis])
+        if jis in rad_by_jis:
+            rec["radiationUSvH"] = rad_by_jis[jis]
         jp_records[jis] = rec
 
     # Compute prefecture-level fallback records (01000..47000) for any missing municipal fields
@@ -118,6 +126,8 @@ def main() -> None:
             prec.update(npa_crime_pref[pcode])
         if pcode in cpi_pref:
             prec.update(cpi_pref[pcode])
+        if pcode in rad_by_pref:
+            prec["radiationUSvH"] = rad_by_pref[pcode]
         # Average municipal values per prefecture for fallback
         peers = [r for k, r in jp_records.items() if k.startswith(pcode)]
         for field in (
@@ -132,10 +142,14 @@ def main() -> None:
 
     # --- 2. Parse international datasets ---
     countries, vs30_by_id = parse_international_stats(CACHE)
+    safecast_path = CACHE / "safecast_intl.json"
+    radiation_by_id: dict[str, float] = (
+        json.loads(safecast_path.read_text(encoding="utf-8")) if safecast_path.exists() else {}
+    )
 
     # --- 3. Write outputs ---
     jp_payload = {"municipalities": jp_records, "prefectures": pref_records}
-    intl_payload = {"countries": countries, "vs30": vs30_by_id}
+    intl_payload = {"countries": countries, "vs30": vs30_by_id, "radiation": radiation_by_id}
 
     jp_out = DATA_DIR / "municipality_stats_jp.json.gz"
     intl_out = DATA_DIR / "municipality_stats_intl.json.gz"
@@ -160,6 +174,9 @@ def main() -> None:
                 "price": {"name": "総務省 小売物価統計調査 消費者物価地域差指数", "year": "2024"},
                 "tax": {"name": "総務省 地方公共団体の主要財政指標一覧 / SSDSE-A", "year": "2024"},
                 "insurance": {"name": "厚生労働省 第9期介護保険料 / 国保地域差分析", "year": "2024 / H29"},
+                "nuclear": {"name": "WRI Global Power Plant Database / 原子力規制委員会公表施設", "year": "2024"},
+                "radiation": {"name": "原子力規制委員会 環境放射能・放射線データベース (ENVRADDB)", "year": "2023-2024"},
+                "defense": {"name": "防衛省・各自衛隊駐屯地・基地 / 在日米軍施設一覧", "year": "2024"},
             },
             "international": {
                 "ground": {"name": "USGS Global Vs30 Hybrid Mosaic", "year": "2020"},
@@ -169,6 +186,8 @@ def main() -> None:
                 "price": {"name": "World Bank ICP PPP Price Level & CPI (PA.NUS.PPP / FP.CPI.TOTL.ZG)", "year": "2025"},
                 "tax": {"name": "World Bank / IMF Tax Revenue % of GDP (GC.TAX.TOTL.GD.ZS)", "year": "2024"},
                 "insurance": {"name": "World Bank / WHO Out-of-Pocket Health Exp. (SH.XPD.OOPC.CH.ZS)", "year": "2023"},
+                "nuclear": {"name": "WRI Global Power Plant Database (Nuclear)", "year": "2021-2024"},
+                "radiation": {"name": "Safecast Open Radiation Data (CC0)", "year": "2024"},
             },
         },
     }
