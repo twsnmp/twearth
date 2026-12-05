@@ -69,7 +69,7 @@ func TestTileProxySetsUserAgentAndCaches(t *testing.T) {
 
 	proxy := newTileProxyWithConfig(
 		"https://tile.openstreetmap.org",
-		"twearth/0.2.0 (+https://github.com/twsnmp/twearth)",
+		"twearth/0.3.0 (+https://github.com/twsnmp/twearth)",
 		client,
 		time.Hour,
 		16,
@@ -90,7 +90,7 @@ func TestTileProxySetsUserAgentAndCaches(t *testing.T) {
 	if gotURL != "https://tile.openstreetmap.org/5/28/12.png" {
 		t.Fatalf("upstream URL = %q", gotURL)
 	}
-	if gotUA != "twearth/0.2.0 (+https://github.com/twsnmp/twearth)" {
+	if gotUA != "twearth/0.3.0 (+https://github.com/twsnmp/twearth)" {
 		t.Fatalf("upstream User-Agent = %q", gotUA)
 	}
 	if gotReferer != "" {

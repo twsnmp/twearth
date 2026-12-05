@@ -36,7 +36,7 @@ func newTestService(t *testing.T) (*desktopService, *store.Store) {
 		Collector: col,
 		Discovery: disc,
 		Ranking:   rank,
-		Version:   "0.2.0-test",
+		Version:   "0.3.0-test",
 	}).(*desktopService)
 	return svc, st
 }

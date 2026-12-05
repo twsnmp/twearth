@@ -47,7 +47,7 @@ type TileProxy struct {
 func NewTileProxy(version string) *TileProxy {
 	v := strings.TrimSpace(version)
 	if v == "" {
-		v = "0.2.0"
+		v = "0.3.0"
 	}
 	return newTileProxyWithConfig(
 		defaultOSMBaseURL,

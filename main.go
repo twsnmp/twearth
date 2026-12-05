@@ -20,7 +20,7 @@ import (
 )
 
 // Version is overridden at build time via -ldflags "-X main.Version=...".
-var Version = "0.2.0"
+var Version = "0.3.0"
 
 //go:embed all:frontend/dist
 var assets embed.FS

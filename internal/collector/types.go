@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const defaultUserAgent = "twearth/0.2.0 (+https://github.com/twsnmp/twearth)"
+const defaultUserAgent = "twearth/0.3.0 (+https://github.com/twsnmp/twearth)"
 
 // WeatherSnapshot holds current local atmospheric and air-quality observations for a location.
 type WeatherSnapshot struct {

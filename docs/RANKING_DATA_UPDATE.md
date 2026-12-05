@@ -21,6 +21,9 @@
 | `price` | 総務省統計局「消費者物価地域差指数」(e-Stat) | Excel | 年1回 | `parse_livability.py` |
 | `tax` | 総務省「地方公共団体の主要財政指標一覧」 | Excel | 年1回 | `parse_livability.py` |
 | `insurance` | 厚生労働省 第9期介護保険料 / 市町村国保地域差分析 | Excel | 3年毎 / 基準 | `parse_livability.py` |
+| `nuclear` | WRI Global Power Plant Database / 原子力規制委員会公表施設 | CSV / JSON | 年1回 | `fetch_security_radiation.py` (`nuclear_facilities.json.gz`) |
+| `radiation` | 原子力規制委員会 環境放射能・放射線データベース (ENVRADDB) | JSON / API | 年1回 | `fetch_security_radiation.py` |
+| `defense` | 防衛省・各自衛隊駐屯地・基地 / 在日米軍施設一覧 | 公開データ | 年1回 | `fetch_security_radiation.py` (`jp_defense_facilities.json.gz`) |
 
 ### 国際共通基準 (`municipality_stats_intl.json.gz`)
 | 評価軸 | データソース | 形式 | 更新周期 |
@@ -32,6 +35,8 @@
 | `price` | World Bank API v2 (`PA.NUS.PPP`, `PA.NUS.FCRF`, `FP.CPI.TOTL.ZG`) | JSON API | 年1回 |
 | `tax` | World Bank API v2 (`NE.CON.GOVT.ZS`, `GC.TAX.TOTL.GD.ZS`) | JSON API | 年1回 |
 | `insurance` | World Bank API v2 / WHO (`SH.XPD.OOPC.CH.ZS`, `SH.XPD.GHED.GD.ZS`) | JSON API | 年1回 |
+| `nuclear` | WRI Global Power Plant Database (Nuclear) | CSV | 年1回 |
+| `radiation` | Safecast Open Radiation Data (CC0) | JSON / API | 年1回 |
 
 ---
 
@@ -43,6 +48,7 @@
    python3 scripts/ranking_data/fetch_more.py
    python3 scripts/ranking_data/fetch_more3.py
    python3 scripts/ranking_data/fetch_geo_hazards.py
+   python3 scripts/ranking_data/fetch_security_radiation.py
    ```
 2. **（必要な場合）自治体カタログへのJIS/ISOコード再付与**:
    ```bash

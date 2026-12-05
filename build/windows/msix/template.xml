@@ -17,7 +17,7 @@
         PackageDisplayName="TWSNMP Earth"
         PublisherName="CN=TWSNMP"
         PublisherDisplayName="TWSNMP"
-        Version="0.2.0.0"
+        Version="0.3.0.0"
         PackageDescription="TWSNMP Earth Environment Monitor">
         <Capabilities>
             <Capability Name="runFullTrust" />
